@@ -16,4 +16,4 @@ rich>=13.0
 pytest>=8.0
 chromadb>=0.5
 fastembed>=0.4
-# Tuỳ chọn: streamlit>=1.40 (giao diện)
+# Tuỳ chọn: streamlit>=1.57 (giao diện)
