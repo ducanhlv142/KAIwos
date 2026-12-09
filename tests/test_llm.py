@@ -18,3 +18,8 @@ def test_complete_json_with_fake():
 def test_make_client_invalid():
     with pytest.raises(LLMError):
         make_client({"llm": {"backend": "khong_co"}})
+
+
+def test_extract_json_object_wrapping_list():
+    assert extract_json('{"requirements": [{"a": 1}]}') == {"requirements": [{"a": 1}]}
+    assert extract_json('Kết quả {"t": [1], "u": [2]} xong') == {"t": [1], "u": [2]}

@@ -27,9 +27,11 @@ class LLMClient(ABC):
 def extract_json(text: str):
     m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     cand = m.group(1) if m else text
-    for opener, closer in (("[", "]"), ("{", "}")):
-        i, j = cand.find(opener), cand.rfind(closer)
-        if i != -1 and j > i:
+    # thử kiểu JSON bắt đầu SỚM NHẤT trước (object bọc mảng không bị trả nhầm mảng bên trong)
+    cands = sorted(((cand.find(o), o, c) for o, c in (("[", "]"), ("{", "}")) if cand.find(o) != -1))
+    for i, _, closer in cands:
+        j = cand.rfind(closer)
+        if j > i:
             try:
                 return json.loads(cand[i:j + 1])
             except json.JSONDecodeError:
