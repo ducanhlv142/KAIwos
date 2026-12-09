@@ -1,0 +1,71 @@
+# Danh mục văn bản pháp luật & tình trạng hiệu lực.
+# NGUYÊN TẮC 4 (CLAUDE.md): chỉ coi là "còn hiệu lực" khi trường `verified_on` có ngày kiểm tra và `status` đã xác minh.
+# Các dòng dưới đây lấy từ CLAUDE.md mục 6 làm điểm xuất phát, CHƯA xác minh nguyên văn -> status: chua_xac_minh.
+# status: con_hieu_luc | da_sua_doi | bi_thay_the | het_hieu_luc | chua_xac_minh
+documents:
+  - doc_no: 22/2023/QH15
+    title: Luật Đấu thầu
+    kind: luat
+    status: chua_xac_minh
+    amended_by: [57/2024/QH15, 90/2025/QH15]
+    note: Theo CLAUDE.md. Cần đọc nguyên văn và xác minh hiệu lực.
+    verified_on: null
+    source_url: null
+  - doc_no: 57/2024/QH15
+    title: Luật sửa đổi, bổ sung một số điều của Luật Đấu thầu (và các luật khác)
+    kind: luat
+    status: chua_xac_minh
+    note: Theo CLAUDE.md. Cần xác minh.
+    verified_on: null
+    source_url: null
+  - doc_no: 90/2025/QH15
+    title: Luật sửa đổi, bổ sung một số điều của Luật Đấu thầu
+    kind: luat
+    status: chua_xac_minh
+    note: Theo CLAUDE.md. Cần xác minh.
+    verified_on: null
+    source_url: null
+  - doc_no: 214/2025/NĐ-CP
+    title: Nghị định hướng dẫn Luật Đấu thầu về lựa chọn nhà thầu
+    kind: nghi_dinh
+    status: chua_xac_minh
+    replaces: [24/2024/NĐ-CP]
+    note: Theo CLAUDE.md thay thế NĐ 24/2024/NĐ-CP từ 04/8/2025. Cần xác minh.
+    verified_on: null
+    source_url: null
+  - doc_no: 24/2024/NĐ-CP
+    title: Nghị định hướng dẫn Luật Đấu thầu về lựa chọn nhà thầu
+    kind: nghi_dinh
+    status: chua_xac_minh
+    replaced_by: 214/2025/NĐ-CP
+    note: Theo CLAUDE.md bị NĐ 214/2025/NĐ-CP thay thế. Cần xác minh.
+    verified_on: null
+    source_url: null
+  - doc_no: 79/2025/TT-BTC
+    title: Thông tư hướng dẫn mẫu hồ sơ đấu thầu
+    kind: thong_tu
+    status: chua_xac_minh
+    note: Theo CLAUDE.md. Cần xác minh.
+    verified_on: null
+    source_url: null
+  - doc_no: ICAO Annex 3
+    title: ICAO Annex 3 – Meteorological Service for International Air Navigation
+    kind: tieu_chuan_quoc_te
+    status: chua_xac_minh
+    note: Cần xác minh phiên bản/amendment hiện hành.
+    verified_on: null
+    source_url: null
+  - doc_no: ICAO Doc 9837
+    title: ICAO Doc 9837 – Manual on Automatic Meteorological Observing Systems at Aerodromes
+    kind: tieu_chuan_quoc_te
+    status: chua_xac_minh
+    note: Cần xác minh phiên bản hiện hành.
+    verified_on: null
+    source_url: null
+  - doc_no: WMO-No. 8
+    title: WMO-No. 8 – Guide to Instruments and Methods of Observation
+    kind: tieu_chuan_quoc_te
+    status: chua_xac_minh
+    note: Cần xác minh phiên bản hiện hành.
+    verified_on: null
+    source_url: null
