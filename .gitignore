@@ -1,0 +1,21 @@
+# Bí mật & môi trường
+.env
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Tài liệu nội bộ – KHÔNG đẩy lên GitHub
+input/**
+output/**
+data/**
+!input/**/
+!output/**/
+!data/**/
+!**/.gitkeep
+
+# Cấu hình cục bộ
+config/settings.yaml
+config/sources.yaml

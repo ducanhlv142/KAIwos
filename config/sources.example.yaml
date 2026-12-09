@@ -1,0 +1,36 @@
+# Sao chép thành config/sources.yaml. Thứ tự = mức ưu tiên.
+# Không vượt captcha, không dùng tài khoản người khác; gặp chặn -> ghi log, người dùng nạp file vào input/manual/.
+sources:
+  - id: manual
+    type: folder
+    path: input/manual
+    priority: 1
+  - id: muasamcong
+    type: web
+    url: https://muasamcong.mpi.gov.vn
+    priority: 2
+    on_block: log_and_skip
+  - id: bidwinner
+    type: web
+    url: https://bidwinner.info
+    priority: 3
+    on_block: log_and_skip
+  - id: dauthau
+    type: web
+    url: https://dauthau.asia
+    priority: 3
+    on_block: log_and_skip
+  - id: vatm_acv
+    type: web
+    note: Website VATM, các công ty quản lý bay, ACV, cảng hàng không
+    priority: 4
+    on_block: log_and_skip
+keywords:
+  - AWOS
+  - hệ thống quan trắc khí tượng tự động
+  - quan trắc khí tượng tự động sân bay
+  - thiết bị khí tượng hàng không
+  - RVR
+  - ceilometer
+  - đo gió
+vendors: [Vaisala, All Weather Inc., Campbell, MicroStep-MIS, Lufft, Biral]

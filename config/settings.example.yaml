@@ -1,0 +1,25 @@
+# Sao chép thành config/settings.yaml (file này bị .gitignore)
+project:
+  default: AWOS-04          # KAIwos dùng cho mọi dự án AWOS, không chỉ AWOS-04
+  input_dir: input/project
+
+llm:
+  # claude_cli  : dùng Claude Code đã đăng nhập của người chạy (không cần API key)
+  # anthropic_api: dùng ANTHROPIC_API_KEY trong .env
+  backend: claude_cli
+  model: claude-sonnet-5-5
+
+search:
+  lookback_years: 3         # tính ngược từ ngày chạy
+  request_delay_seconds: 3
+
+pricing:
+  currency: VND
+  index_adjustment: false   # quy đổi theo chỉ số giá, mặc định tắt
+  vat_rate: 0.08
+
+paths:
+  db: data/kaiwos.db
+  raw: data/raw
+  vectorstore: data/vectorstore
+  output: output
