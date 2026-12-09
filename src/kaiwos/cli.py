@@ -11,6 +11,32 @@ run_app = typer.Typer(help="Chạy agent")
 app.add_typer(run_app, name="run")
 
 
+def _root() -> Path:
+    from kaiwos.config import ROOT
+    return ROOT
+
+
+def _orchestrator(llm: bool = True):
+    from kaiwos.agents.orchestrator import Orchestrator
+    from kaiwos.config import settings
+    from kaiwos.db import Database
+    from kaiwos.legal import LegalStore
+    from kaiwos.llm import make_client
+
+    cfg = settings()
+    db = Database(_root() / cfg.get("paths", {}).get("db", "data/kaiwos.db"))
+    store = LegalStore(_root() / "data" / "vectorstore") if llm else None
+    return Orchestrator(db, make_client(cfg) if llm else None, cfg, store), db
+
+
+def _report(res) -> None:
+    typer.echo(res.summary)
+    for w in res.warnings:
+        typer.echo(f"CẢNH BÁO: {w}")
+    for f in res.files:
+        typer.echo(f"-> {f}")
+
+
 @app.callback()
 def main() -> None:
     """KAIwos CLI."""
@@ -68,33 +94,138 @@ def run_agent2(
     boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx (để báo bất thường)"),
 ) -> None:
     """Agent 2 – đánh giá gói thầu và đề xuất chiến lược (chỉ đánh giá, không viết hồ sơ dự thầu)."""
-    from kaiwos.agents.agent2 import Agent2
-    from kaiwos.config import ROOT, settings
-    from kaiwos.db import Database
-    from kaiwos.legal import LegalStore, Registry
-    from kaiwos.llm import make_client
-    from kaiwos.readers import read_any
-    from kaiwos.readers.project import check_boq, find_project_files
-
-    cfg = settings()
-    files = [f for f in find_project_files(project_dir) if f.suffix.lower() in {".md", ".txt", ".pdf", ".docx"}]
-    if any(f.name.lower().startswith("k1_") for f in files):        # K1 là bản chữ của BCNCKT -> bỏ PDF trùng
-        files = [f for f in files if f.suffix.lower() != ".pdf"]
-    files = [f for f in files if not f.name.lower().startswith("r1_")]
-    if not files:
-        typer.echo(f"Không có tài liệu dự án trong {project_dir}.")
+    orch, _ = _orchestrator()
+    try:
+        res = orch.run_agent2(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
+                              output_root=_root() / "output")
+    except FileNotFoundError as e:
+        typer.echo(str(e))
         raise typer.Exit(1)
-    company = [f for f in sorted(company_dir.glob("*")) if f.suffix.lower() in {".docx", ".pdf", ".md", ".txt", ".xlsx"}]         if company_dir.exists() else []
-    anoms = check_boq(read_any(boq)).anomalies if boq else []
-    db = Database(ROOT / cfg.get("paths", {}).get("db", "data/kaiwos.db"))
-    store = LegalStore(ROOT / "data" / "vectorstore")
-    res = Agent2(db, make_client(cfg), cfg, store, Registry()).run(
-        project, project_files=files, company_files=company, boq_anomalies=anoms, output_root=ROOT / "output")
-    typer.echo(res.summary)
-    for w in res.warnings:
-        typer.echo(f"CẢNH BÁO: {w}")
-    for f in res.files:
-        typer.echo(f"-> {f}")
+    _report(res)
+
+
+@run_app.command("all")
+def run_all(
+    project: str = typer.Option("AWOS-04", help="Tên dự án đang phân tích"),
+    project_dir: Path = typer.Option(Path("input/project")),
+    company_dir: Path = typer.Option(Path("input/company")),
+    manual: Path = typer.Option(Path("input/manual")),
+    boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx"),
+) -> None:
+    """Chạy lần lượt Agent 1 rồi Agent 2 (Agent 3 sẽ nối ở bước sau)."""
+    orch, _ = _orchestrator()
+    results, errors = orch.run_all(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
+                                   manual_dir=manual, output_root=_root() / "output")
+    for r in results:
+        typer.echo(f"== {r.agent}")
+        _report(r)
+    for e in errors:
+        typer.echo(f"LỖI {e}")
+    if errors:
+        raise typer.Exit(1)
+
+
+@app.command()
+def review(date_: str = typer.Option(None, "--date", help="YYYY-MM-DD (mặc định hôm nay)"),
+           project: Optional[str] = typer.Option(None, help="Lọc theo dự án")) -> None:
+    """Sinh file Ra_soat_cuoi_ngay_YYYY-MM-DD.xlsx để người rà soát điền."""
+    from kaiwos.agents.base import load_prompt
+    from kaiwos.review import build_review
+
+    day = date.fromisoformat(date_) if date_ else date.today()
+    _, db = _orchestrator(llm=False)
+    versions = {a: load_prompt(f)[1] for a, f in (("agent1", "agent1_gia_hop_dong"), ("agent2", "agent2_chien_luoc"))}
+    out = build_review(db, day, project, _root() / "output", prompt_versions=versions)
+    typer.echo(f"-> {out}")
+
+
+feedback_app = typer.Typer(help="Phản hồi rà soát")
+app.add_typer(feedback_app, name="feedback")
+
+
+@feedback_app.command("import")
+def feedback_import(file: Path = typer.Argument(..., help="File Ra_soat_cuoi_ngay_*.xlsx đã điền")) -> None:
+    """Nạp nhận xét từ file rà soát vào bảng feedback."""
+    from kaiwos.review import import_feedback
+
+    _, db = _orchestrator(llm=False)
+    r = import_feedback(db, file)
+    typer.echo(f"Đã nạp {r['feedback']} nhận xét, {r['prompt_edits']} đề xuất sửa prompt đã duyệt")
+    for x in r["skipped"]:
+        typer.echo(f"! {x}")
+
+
+prompt_app = typer.Typer(help="Cải tiến prompt")
+app.add_typer(prompt_app, name="prompt")
+
+
+@prompt_app.command("update")
+def prompt_update(agent: str = typer.Argument(..., help="agent1 | agent2 | agent3"),
+                  approver: str = typer.Option("", help="Tên người duyệt (ghi vào CHANGELOG)")) -> None:
+    """Đề xuất diff cho prompt dựa trên feedback; chỉ ghi sau khi người dùng xác nhận."""
+    from kaiwos.review import apply, propose, revert
+    from kaiwos.review.golden import load_cases, run_golden
+
+    orch, db = _orchestrator()
+    p = propose(db, orch.llm, agent)
+    if p is None:
+        typer.echo("Không có phản hồi chưa áp dụng cho agent này.")
+        return
+    typer.echo(p.diff or "(không có thay đổi)")
+    typer.echo(f"Phiên bản: {p.old_version} -> {p.new_version}")
+    if not p.changed or not typer.confirm("Duyệt và ghi prompt mới?"):
+        typer.echo("Không ghi gì.")
+        return
+    apply(db, p, approver)
+    cases = load_cases(_root() / "data" / "golden")
+    if cases:
+        from kaiwos.agents.base import load_prompt
+        name = {"agent1": "agent1_gia_hop_dong", "agent2": "agent2_chien_luoc"}.get(agent)
+        res = run_golden(orch.llm, cases, load_prompt(name)[0]) if name else []
+        bad = [r for r in res if not r.passed]
+        if bad:
+            for r in bad:
+                typer.echo(f"HỎNG ca '{r.name}': {'; '.join(r.problems)}")
+            if typer.confirm("Regression test hỏng. Hoàn tác prompt về bản cũ?", default=True):
+                revert(p)
+                typer.echo("Đã hoàn tác prompt (changelog và trạng thái feedback vẫn ghi nhận lần thử này).")
+                return
+    typer.echo("Đã ghi prompt mới và CHANGELOG.")
+
+
+golden_app = typer.Typer(help="Regression test (đáp án chuẩn đã duyệt)")
+app.add_typer(golden_app, name="golden")
+
+
+@golden_app.command("add")
+def golden_add(name: str, input_file: Path = typer.Option(..., "--input"), expected: Path = typer.Option(..., help="JSON {'tenders': [...]}")) -> None:
+    """Lưu một ca chuẩn đã được người rà soát duyệt đúng."""
+    import json
+
+    from kaiwos.readers import read_any
+    from kaiwos.review import save_case
+
+    text = read_any(input_file).text
+    p = save_case(_root() / "data" / "golden", name, "agent1", text, json.loads(expected.read_text(encoding="utf-8")))
+    typer.echo(f"-> {p}")
+
+
+@golden_app.command("run")
+def golden_run() -> None:
+    """Chạy lại các ca chuẩn với prompt Agent 1 hiện tại."""
+    from kaiwos.agents.base import load_prompt
+    from kaiwos.review import load_cases, run_golden
+
+    orch, _ = _orchestrator()
+    cases = load_cases(_root() / "data" / "golden")
+    if not cases:
+        typer.echo("Chưa có ca chuẩn nào (kaiwos golden add).")
+        return
+    res = run_golden(orch.llm, cases, load_prompt("agent1_gia_hop_dong")[0])
+    for r in res:
+        typer.echo(f"{'ĐẠT ' if r.passed else 'HỎNG'} {r.name} {'; '.join(r.problems)}")
+    if any(not r.passed for r in res):
+        raise typer.Exit(1)
 
 
 legal_app = typer.Typer(help="Kho văn bản pháp luật")
