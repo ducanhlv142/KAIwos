@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-DISCLAIMER = "Tài liệu nội bộ – do AI hỗ trợ soạn, cần người có thẩm quyền rà soát trước khi sử dụng"
+DISCLAIMER = "Tài liệu nội bộ."
 
 
 @dataclass

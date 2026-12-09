@@ -1,0 +1,219 @@
+"""Lớp truy cập SQLite cho KAIwos."""
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+import statistics
+from contextlib import contextmanager
+from datetime import date, datetime
+from pathlib import Path
+
+CONFIDENCE = ("Cao", "Trung bình", "Thấp")
+SCHEMA_VERSION = "1"
+_SCHEMA = Path(__file__).with_name("schema.sql")
+
+_TENDER_FIELDS = {
+    "package_name", "tender_project", "owner", "airport", "notice_no", "procurement_form", "method",
+    "package_price", "award_price", "vat_included", "currency", "fx_rate", "fx_source", "winner",
+    "joint_venture", "equipment_brand", "scope", "scope_stations", "comparable", "approval_date",
+    "evidence", "confidence", "confidence_reason", "notes",
+}
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def sha256_file(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def discount_pct(package_price, award_price) -> float | None:
+    """Tỷ lệ giảm giá (%) = (giá gói - giá trúng) / giá gói."""
+    if not package_price or award_price is None:
+        return None
+    return (package_price - award_price) / package_price * 100
+
+
+class Database:
+    def __init__(self, path: str | Path = "data/kaiwos.db"):
+        self.path = Path(path)
+        if str(path) != ":memory:":
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(str(path))
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self.conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
+        self.conn.execute("INSERT OR IGNORE INTO schema_info VALUES ('version', ?)", (SCHEMA_VERSION,))
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    @contextmanager
+    def _tx(self):
+        try:
+            yield self.conn
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    # ---------- nguồn ----------
+    def add_source(self, *, url: str | None = None, file_path: str | None = None,
+                   raw_path: str | None = None, kind: str = "web", sha256: str | None = None) -> int:
+        """Thêm nguồn; trùng sha256 (hoặc URL khi chưa có hash) thì trả về id cũ."""
+        if sha256 is None and raw_path and Path(raw_path).is_file():
+            sha256 = sha256_file(raw_path)
+        with self._tx() as c:
+            if sha256:
+                row = c.execute("SELECT id FROM sources WHERE sha256=?", (sha256,)).fetchone()
+            elif url:
+                row = c.execute("SELECT id FROM sources WHERE url=? AND sha256 IS NULL", (url,)).fetchone()
+            else:
+                row = None
+            if row:
+                return row["id"]
+            return c.execute(
+                "INSERT INTO sources(url,file_path,raw_path,sha256,kind,accessed_at) VALUES (?,?,?,?,?,?)",
+                (url, file_path, raw_path, sha256, kind, _now())).lastrowid
+
+    def log_inaccessible(self, url: str, reason: str, project: str | None = None,
+                         session_id: int | None = None) -> int:
+        with self._tx() as c:
+            return c.execute(
+                "INSERT INTO inaccessible_sources(project,session_id,url,reason,logged_at) VALUES (?,?,?,?,?)",
+                (project, session_id, url, reason, _now())).lastrowid
+
+    def list_inaccessible(self, project: str | None = None) -> list[sqlite3.Row]:
+        q, a = "SELECT * FROM inaccessible_sources", ()
+        if project:
+            q, a = q + " WHERE project=?", (project,)
+        return self.conn.execute(q + " ORDER BY id", a).fetchall()
+
+    # ---------- gói thầu ----------
+    def add_tender(self, project: str, source_id: int, **f) -> int:
+        """Thêm kết quả LCNT. Bắt buộc có nguồn, bằng chứng, mức tin cậy.
+        Nếu cùng số TBMT đã có từ nguồn khác mà lệch giá -> giữ cả hai và đánh dấu conflict."""
+        unknown = set(f) - _TENDER_FIELDS
+        if unknown:
+            raise ValueError(f"Trường không hợp lệ: {sorted(unknown)}")
+        for req in ("package_name", "evidence", "confidence"):
+            if not f.get(req):
+                raise ValueError(f"Thiếu trường bắt buộc: {req}")
+        if f["confidence"] not in CONFIDENCE:
+            raise ValueError(f"confidence phải thuộc {CONFIDENCE}")
+        cols = ["project", "source_id", "created_at"] + list(f)
+        vals = [project, source_id, _now()] + list(f.values())
+        with self._tx() as c:
+            try:
+                tid = c.execute(
+                    f"INSERT INTO tenders({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", vals).lastrowid
+            except sqlite3.IntegrityError as e:
+                if "UNIQUE" in str(e):
+                    raise ValueError("Gói thầu này (cùng số TBMT) đã có từ nguồn này") from e
+                raise
+            no = f.get("notice_no")
+            if no:
+                others = c.execute("SELECT id, package_price, award_price FROM tenders WHERE notice_no=? AND id!=?",
+                                   (no, tid)).fetchall()
+                differ = [o["id"] for o in others
+                          if (o["package_price"], o["award_price"]) != (f.get("package_price"), f.get("award_price"))]
+                if differ:
+                    ids = differ + [tid]
+                    c.execute(f"UPDATE tenders SET conflict=1 WHERE id IN ({','.join('?' * len(ids))})", ids)
+            return tid
+
+    def tenders(self, project: str | None = None, *, years: int | None = None,
+                as_of: date | None = None, comparable_only: bool = False) -> list[dict]:
+        """Danh sách gói thầu kèm tỷ lệ giảm giá; lọc theo cửa sổ N năm tính ngược từ as_of."""
+        q, a = "SELECT * FROM tenders WHERE 1=1", []
+        if project:
+            q += " AND project=?"; a.append(project)
+        if years:
+            end = as_of or date.today()
+            try:
+                start = end.replace(year=end.year - years)
+            except ValueError:   # 29/02
+                start = end.replace(year=end.year - years, day=28)
+            q += " AND approval_date >= ? AND approval_date <= ?"; a += [start.isoformat(), end.isoformat()]
+        if comparable_only:
+            q += " AND comparable=1"
+        out = []
+        for r in self.conn.execute(q + " ORDER BY approval_date, id", a):
+            d = dict(r)
+            d["discount_pct"] = discount_pct(d["package_price"], d["award_price"])
+            out.append(d)
+        return out
+
+    # ---------- đơn giá hạng mục ----------
+    def add_unit_price(self, project: str, source_id: int, *, category: str, item_name: str, unit: str,
+                       price_vnd: float, evidence: str, confidence: str, vat_included: int | None = None,
+                       year: int | None = None, tender_id: int | None = None, notes: str | None = None) -> int:
+        if confidence not in CONFIDENCE:
+            raise ValueError(f"confidence phải thuộc {CONFIDENCE}")
+        if not evidence:
+            raise ValueError("Thiếu bằng chứng")
+        with self._tx() as c:
+            return c.execute(
+                "INSERT INTO unit_prices(project,category,item_name,unit,price_vnd,vat_included,year,tender_id,"
+                "source_id,evidence,confidence,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (project, category, item_name, unit, price_vnd, vat_included, year, tender_id,
+                 source_id, evidence, confidence, notes, _now())).lastrowid
+
+    def price_stats(self, category: str, project: str | None = None) -> dict | None:
+        """min / trung vị / max / số mẫu cho một hạng mục (Bảng B)."""
+        q, a = "SELECT price_vnd FROM unit_prices WHERE category=?", [category]
+        if project:
+            q += " AND project=?"; a.append(project)
+        v = [r[0] for r in self.conn.execute(q, a)]
+        if not v:
+            return None
+        return {"min": min(v), "median": statistics.median(v), "max": max(v), "n": len(v)}
+
+    # ---------- phiên ----------
+    def start_session(self, project: str, agent: str, prompt_version: str | None = None) -> int:
+        with self._tx() as c:
+            return c.execute("INSERT INTO sessions(project,agent,prompt_version,started_at) VALUES (?,?,?,?)",
+                             (project, agent, prompt_version, _now())).lastrowid
+
+    def end_session(self, session_id: int, *, done: str = "", sources_used: str = "",
+                    errors: str = "", open_items: str = "") -> None:
+        with self._tx() as c:
+            c.execute("UPDATE sessions SET ended_at=?, done=?, sources_used=?, errors=?, open_items=? WHERE id=?",
+                      (_now(), done, sources_used, errors, open_items, session_id))
+
+    def get_session(self, session_id: int) -> dict | None:
+        r = self.conn.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+        return dict(r) if r else None
+
+    # ---------- feedback ----------
+    def add_feedback(self, *, review_date: str, output_ref: str, verdict: str, comment: str = "",
+                     prompt_suggestion: str = "", session_id: int | None = None) -> int:
+        with self._tx() as c:
+            return c.execute(
+                "INSERT INTO feedback(session_id,review_date,output_ref,verdict,comment,prompt_suggestion,created_at)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (session_id, review_date, output_ref, verdict, comment, prompt_suggestion, _now())).lastrowid
+
+    def feedback(self, *, review_date: str | None = None, only_unapplied: bool = False) -> list[dict]:
+        q, a = "SELECT * FROM feedback WHERE 1=1", []
+        if review_date:
+            q += " AND review_date=?"; a.append(review_date)
+        if only_unapplied:
+            q += " AND applied=0"
+        return [dict(r) for r in self.conn.execute(q + " ORDER BY id", a)]
+
+    def mark_feedback_applied(self, ids: list[int]) -> None:
+        with self._tx() as c:
+            c.executemany("UPDATE feedback SET applied=1 WHERE id=?", [(i,) for i in ids])
