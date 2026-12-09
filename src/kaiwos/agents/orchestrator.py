@@ -4,8 +4,9 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from kaiwos.agents.agent1 import Agent1
+from kaiwos.agents.agent1 import Agent1, build_tables, read_boq_rows
 from kaiwos.agents.agent2 import Agent2
+from kaiwos.agents.agent3 import Agent3
 from kaiwos.agents.base import AgentResult
 from kaiwos.db import Database
 from kaiwos.legal import LegalStore, Registry
@@ -43,18 +44,40 @@ class Orchestrator:
         return Agent2(self.db, self.llm, self.settings, self.store, self.registry).run(
             project, project_files=files, company_files=company, boq_anomalies=anoms, output_root=output_root)
 
+    def run_agent3(self, project: str, *, boq_path: str | Path | None = None, budget: float | None = None,
+                   tables: dict | None = None, a2_data: dict | None = None,
+                   output_root: str | Path = "output") -> AgentResult:
+        """Agent 3 cần Bảng C: lấy từ Agent 1 vừa chạy (tables) hoặc dựng lại từ DB + bảng kê."""
+        if tables is None:
+            if not boq_path:
+                raise ValueError("Agent 3 cần bảng kê khối lượng (--boq) hoặc kết quả Agent 1")
+            years = self.settings.get("search", {}).get("lookback_years", 3)
+            tables = build_tables(self.db, project, read_boq_rows(boq_path), years, date.today())
+        return Agent3(self.llm, self.settings).run(project, tables=tables, a2_data=a2_data, budget=budget,
+                                                   output_root=output_root)
+
     def run_all(self, project: str, *, project_dir: str | Path, company_dir: str | Path,
                 boq_path: str | Path | None = None, manual_dir: str | Path = "input/manual",
-                output_root: str | Path = "output", as_of: date | None = None) -> tuple[list[AgentResult], list[str]]:
-        """Agent 1 -> Agent 2 (Agent 3 nối ở bước sau). Trả (kết quả, lỗi)."""
-        results, errors = [], []
-        steps = [("agent1", lambda: self.run_agent1(project, boq_path=boq_path, manual_dir=manual_dir,
-                                                    output_root=output_root, as_of=as_of)),
-                 ("agent2", lambda: self.run_agent2(project, project_dir=project_dir, company_dir=company_dir,
-                                                    boq_path=boq_path, output_root=output_root))]
-        for name, fn in steps:
+                budget: float | None = None, output_root: str | Path = "output",
+                as_of: date | None = None) -> tuple[list[AgentResult], list[str]]:
+        """Agent 1 -> Agent 2 -> Agent 3; Agent 3 dùng Bảng C của Agent 1 và chiến lược của Agent 2. Trả (kết quả, lỗi)."""
+        results: list[AgentResult] = []
+        errors: list[str] = []
+        got: dict[str, AgentResult] = {}
+
+        def step(name, fn):
             try:
-                results.append(fn())
+                got[name] = fn()
+                results.append(got[name])
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{name}: {e}")
+
+        step("agent1", lambda: self.run_agent1(project, boq_path=boq_path, manual_dir=manual_dir,
+                                               output_root=output_root, as_of=as_of))
+        step("agent2", lambda: self.run_agent2(project, project_dir=project_dir, company_dir=company_dir,
+                                               boq_path=boq_path, output_root=output_root))
+        if "agent1" in got and boq_path:
+            step("agent3", lambda: self.run_agent3(project, tables=got["agent1"].data["tables"], budget=budget,
+                                                   a2_data=got["agent2"].data if "agent2" in got else None,
+                                                   output_root=output_root))
         return results, errors

@@ -15,6 +15,7 @@ class AgentResult:
     summary: str = ""
     warnings: list[str] = field(default_factory=list)
     session_id: int | None = None
+    data: dict = field(default_factory=dict)      # dữ liệu có cấu trúc cho agent sau (không ghi ra file)
 
 
 def load_prompt(name: str) -> tuple[str, str]:
