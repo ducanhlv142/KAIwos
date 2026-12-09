@@ -129,6 +129,6 @@ def test_boq_anomalies(tmp_path):
         "VII": [[1, "Cảm biến gió", "bộ", 10], [2, "UPS", "bộ", 1]],
     })
     msgs = "\n".join(check_boq(read_any(p)).anomalies)
-    assert "ô trống" in msgs                      # UPS ở DN trống khối lượng
-    assert "ceilometer" in msgs and "VII" in msgs  # thiếu ở sheet VII
-    assert "chênh lớn" in msgs                    # gió 2 vs 10
+    assert "thiếu khối lượng" in msgs               # UPS ở DN trống khối lượng
+    assert "Ceilometer" in msgs and "VII" in msgs   # thiếu ở sheet VII
+    assert "khối lượng khác nhau" in msgs           # gió 2 vs 10
