@@ -1,2 +1,110 @@
 # KAIwos
-Hệ thống AI Agent hỗ trợ đấu thầu AWOS (VTD). Xem `CLAUDE.md` để biết đặc tả; README đầy đủ sẽ có ở bước 10.
+
+Hệ thống AI Agent chạy local hỗ trợ phòng dự án VTD (văn phòng Đà Nẵng) trong các gói thầu **AWOS** (Automated Weather Observing System) tại cảng hàng không Việt Nam. Dùng được cho mọi dự án AWOS; AWOS-04 (Đà Nẵng, Liên Khương, Cần Thơ, Vinh – VATM) là dự án đầu tiên.
+
+> Mọi kết quả là **tài liệu nội bộ do AI hỗ trợ soạn, cần người có thẩm quyền rà soát trước khi sử dụng**. Đặc tả đầy đủ nằm trong [CLAUDE.md](CLAUDE.md).
+
+## Ba agent
+
+| Agent | Việc làm | File xuất |
+|---|---|---|
+| **Agent 1 – Giá hợp đồng** | Gom giá trúng thầu / hợp đồng AWOS 3 năm gần nhất từ file bạn nạp (và URL công khai), chuẩn hoá, thống kê, dựng bảng giá bám bảng kê khối lượng | `A1_Bang_gia_tham_chieu_AWOS.xlsx`, `A1_Bao_cao_tom_tat.docx` |
+| **Agent 2 – Chiến lược** | Đối chiếu yêu cầu gói thầu với văn bản pháp luật và hồ sơ năng lực VTD; chỉ đánh giá và đưa yêu cầu, không viết hồ sơ dự thầu | `A2_Danh_gia_va_chien_luoc.docx`, `A2_Checklist_tuan_thu.xlsx` |
+| **Agent 3 – Bản chào** | Sinh 3 phương án (tiết kiệm / cân bằng / kỹ thuật cao); giá do công thức Excel tính từ dữ liệu Agent 1, LLM chỉ viết phần nhận định | `A3_Ban_chao_da_phuong_an.xlsx`, `.docx` |
+
+Nguyên tắc xuyên suốt: **không bịa số liệu**. Mỗi dòng giá có nguồn, ngày truy cập, trích dẫn nguyên văn và mức tin cậy (Cao / Trung bình / Thấp); trích dẫn không tìm thấy trong nguồn bị hạ xuống "Thấp". Thiếu dữ liệu thì để trống và ghi "Cần báo giá hãng" / "Cần bổ sung".
+
+## Cài đặt
+
+Yêu cầu: Windows/macOS/Linux, **Python 3.11–3.13** (chưa hỗ trợ 3.14), [uv](https://docs.astral.sh/uv/), tuỳ chọn Tesseract OCR (cho PDF scan, cần gói ngôn ngữ `vie`).
+
+```powershell
+git clone https://github.com/ducanhlv142/KAIwos
+cd KAIwos
+uv venv --python 3.13
+uv pip install -e ".[dev,ui]"
+copy config\settings.example.yaml config\settings.yaml
+copy config\sources.example.yaml config\sources.yaml
+copy .env.example .env
+```
+
+**Mô hình LLM** (chọn trong `config/settings.yaml`, mục `llm.backend`):
+- `claude_cli` (mặc định): dùng Claude Code đã đăng nhập trên máy, **không cần API key**. Cần lệnh `claude` chạy được trong terminal.
+- `anthropic_api`: điền `ANTHROPIC_API_KEY` trong `.env`.
+
+Lần đầu dùng kho văn bản pháp luật, mô hình embedding đa ngôn ngữ được tải vào `data/models`.
+
+## Sử dụng
+
+### Giao diện web
+
+```powershell
+.venv\Scripts\streamlit run src/kaiwos/app.py
+```
+
+Bốn tab: **Dữ liệu đầu vào** (nạp file), **Chạy agent**, **Dữ liệu giá** (gói thầu đã thu thập), **Kết quả** (tải file đã xuất). Nhập tên dự án và giá gói thầu (nếu có) ở thanh bên.
+
+### Dòng lệnh
+
+```powershell
+kaiwos run agent1 --project AWOS-04 --boq "Bang_ke.xlsx"      # giá hợp đồng + bảng giá
+kaiwos run agent2 --project AWOS-04 --boq "Bang_ke.xlsx"      # đánh giá và chiến lược
+kaiwos run agent3 --project AWOS-04 --boq "Bang_ke.xlsx" --budget 12500000000
+kaiwos run all    --project AWOS-04 --boq "Bang_ke.xlsx"      # lần lượt cả ba
+```
+
+Kết quả nằm trong `output/YYYY-MM-DD_HHMM_<agent>/`.
+
+### Thư mục đầu vào
+
+| Thư mục | Nội dung |
+|---|---|
+| `input/project/` | BCNCKT, bảng kê khối lượng, HSMT, K0/K1 (đọc K0 trước) |
+| `input/company/` | Hồ sơ năng lực VTD / đối tác liên danh |
+| `input/legal/` | Văn bản pháp luật đã tải về (Luật Đấu thầu, nghị định, thông tư, quy định khí tượng hàng không) |
+| `input/manual/` | File tự tải từ trang cần đăng nhập (KQLCNT, TBMT, hợp đồng) – nguồn ưu tiên cao nhất |
+
+Các thư mục `input/`, `output/`, `data/` và `.env` **không được đưa lên Git** (đã có trong `.gitignore`).
+
+### Văn bản pháp luật
+
+```powershell
+kaiwos legal ingest     # nạp input/legal vào kho tìm kiếm
+kaiwos legal check      # xem tình trạng hiệu lực từng văn bản
+```
+
+Một văn bản chỉ được Agent 2 dẫn làm căn cứ khi **người có thẩm quyền đã xác nhận hiệu lực** (có ngày kiểm tra, quá 30 ngày sẽ cảnh báo). Chưa xác nhận thì kết luận ghi "CẦN KIỂM TRA".
+
+### Rà soát cuối ngày và cải tiến prompt
+
+KAIwos không huấn luyện mô hình; chất lượng tăng nhờ dữ liệu tích luỹ và chỉnh prompt sau mỗi buổi rà soát.
+
+```powershell
+kaiwos review --date 2026-12-09         # sinh Ra_soat_cuoi_ngay_<ngày>.xlsx để điền
+kaiwos feedback import <file đã điền>   # nạp nhận xét vào DB
+kaiwos prompt update agent1             # đề xuất diff prompt; chỉ ghi sau khi bạn duyệt
+kaiwos golden add <tên> --input <file> --expected <json>   # lưu ca chuẩn đã duyệt đúng
+kaiwos golden run                       # chạy lại ca chuẩn để chắc không làm hỏng kết quả cũ
+```
+
+Mỗi lần sửa prompt tăng phiên bản và ghi vào `prompts/CHANGELOG.md`.
+
+## Về nguồn dữ liệu web
+
+Bộ thu thập tôn trọng `robots.txt`, giãn cách yêu cầu, và **không vượt captcha, không đăng nhập hộ**. Trang cần đăng nhập, captcha, lỗi 401/403/429 hoặc cần JavaScript sẽ được ghi vào sheet "Nguồn không truy cập được"; hãy tự tải file về và thả vào `input/manual/`.
+
+## Giới hạn hiện tại
+
+- Chưa có dữ liệu giá thật trong kho: chưa nạp KQLCNT/TBMT, nên Bảng A/B trống và tổng giá Agent 3 bằng 0 cho tới khi nạp dữ liệu.
+- Danh mục văn bản pháp luật (`config/legal_registry.yaml`) chưa có văn bản nào được xác nhận hiệu lực.
+- AWOS-04 chưa có HSMT nên chưa có giá gói thầu; nhập ở thanh bên hoặc `--budget` khi có.
+- File Excel/Word xuất ra đã kiểm tra bằng thư viện đọc lại, chưa mở bằng Excel/Word thật.
+- Ba phương án Agent 3 hiện khác nhau ở mức giá tham chiếu (thấp / trung vị / cao); khác biệt cấu hình thiết bị mới là mô tả định tính cần xác nhận kỹ thuật.
+
+## Phát triển
+
+```powershell
+.venv\Scripts\python -m pytest -q
+```
+
+Cấu trúc: `src/kaiwos/{readers,writers,db,agents,collectors,legal,pricing,review,llm}`, `prompts/` (prompt từng agent, có phiên bản), `config/`, `tests/`. Mỗi bước phát triển nằm trên nhánh `feat/<tên>`, test pass mới merge vào `main`.
