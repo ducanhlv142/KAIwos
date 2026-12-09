@@ -42,11 +42,22 @@ class SheetSpec:
     note: str | None = None
 
 
+class Formula(str):
+    """Công thức Excel do HỆ THỐNG tạo (đáng tin). Chuỗi thường bắt đầu bằng '=' vẫn bị vô hiệu hoá bởi _safe."""
+
+
 def _safe(v):
     """Chặn chèn công thức ngoài ý muốn từ dữ liệu cào về (CSV/formula injection)."""
+    if isinstance(v, Formula):
+        return str(v)
     if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") and not v.replace(".", "", 1).lstrip("+-").isdigit():
         return "'" + v
     return v
+
+
+def first_data_row(sp: SheetSpec) -> int:
+    """Số dòng của dòng dữ liệu đầu tiên (để viết công thức tham chiếu chéo sheet): 4 dòng banner + tiêu đề/ghi chú + dòng trống + tiêu đề cột."""
+    return 4 + (1 if sp.title else 0) + (1 if sp.note else 0) + 1 + 1 + 1
 
 
 def write_xlsx(path: str | Path, sheets: list[SheetSpec], meta: Meta) -> Path:

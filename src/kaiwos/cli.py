@@ -104,18 +104,35 @@ def run_agent2(
     _report(res)
 
 
+@run_app.command("agent3")
+def run_agent3(
+    project: str = typer.Option("AWOS-04", help="Tên dự án đang phân tích"),
+    boq: Path = typer.Option(..., help="Bảng kê khối lượng .xlsx"),
+    budget: Optional[float] = typer.Option(None, help="Giá gói thầu (VNĐ) nếu đã có; không có thì cột chênh lệch để trống"),
+) -> None:
+    """Agent 3 – bản chào đa phương án (tiết kiệm / cân bằng / kỹ thuật cao) từ dữ liệu Agent 1 trong DB."""
+    orch, _ = _orchestrator()
+    try:
+        res = orch.run_agent3(project, boq_path=boq, budget=budget, output_root=_root() / "output")
+    except ValueError as e:
+        typer.echo(str(e))
+        raise typer.Exit(1)
+    _report(res)
+
+
 @run_app.command("all")
 def run_all(
     project: str = typer.Option("AWOS-04", help="Tên dự án đang phân tích"),
     project_dir: Path = typer.Option(Path("input/project")),
     company_dir: Path = typer.Option(Path("input/company")),
     manual: Path = typer.Option(Path("input/manual")),
-    boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx"),
+    boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx (cần để chạy Agent 3)"),
+    budget: Optional[float] = typer.Option(None, help="Giá gói thầu (VNĐ) nếu đã có"),
 ) -> None:
-    """Chạy lần lượt Agent 1 rồi Agent 2 (Agent 3 sẽ nối ở bước sau)."""
+    """Chạy lần lượt Agent 1, Agent 2, Agent 3 (Agent 3 cần --boq)."""
     orch, _ = _orchestrator()
     results, errors = orch.run_all(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
-                                   manual_dir=manual, output_root=_root() / "output")
+                                   manual_dir=manual, budget=budget, output_root=_root() / "output")
     for r in results:
         typer.echo(f"== {r.agent}")
         _report(r)

@@ -293,4 +293,5 @@ class Agent2:
         done = f"{len(reqs)} yêu cầu, {sum(r.status == 'Đạt' for r in reqs)} đạt, {len(table)} đoạn luật tham chiếu"
         self.db.end_session(sid, done=done, open_items="; ".join(res.warnings))
         res.output_dir, res.summary = out, done
+        res.data = {"strategy": strat if isinstance(strat, dict) else {}, "requirements": reqs}
         return res

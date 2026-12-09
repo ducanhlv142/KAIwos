@@ -97,6 +97,8 @@ def build_tables(db: Database, project: str, boq_rows: list[dict] | None, years:
                 and SequenceMatcher(None, _canon(p["item_name"]), _canon(ref["item_name"])).ratio() >= MATCH_THRESHOLD]
         bang_c.append({**r,
                        "ref_price": statistics.median(same) if same else None,
+                       "ref_min": min(same) if same else None, "ref_max": max(same) if same else None,
+                       "ref_n": len(same),
                        "range": f"{min(same):,.0f} – {max(same):,.0f}" if same else "",
                        "proposed": statistics.median(same) if same else None,
                        "basis": (f"Trung vị {len(same)} mẫu, hạng mục '{ref['item_name']}' (nguồn #{ref['source_id']})"
@@ -222,4 +224,5 @@ class Agent1:
         self.db.end_session(sid, done="; ".join(done), errors="; ".join(errors),
                             open_items=session["Việc còn mở"])
         res.output_dir, res.summary = out, "; ".join(done)
+        res.data = {"tables": tables}
         return res
