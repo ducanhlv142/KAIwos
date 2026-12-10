@@ -9,9 +9,12 @@ from pathlib import Path
 
 from kaiwos.agents.base import AgentResult, load_prompt
 from kaiwos.agents.extract import CATEGORIES
+from kaiwos.collectors.discover import discover
 from kaiwos.collectors.manual import ingest_manual
+from kaiwos.collectors.web import collect_urls
+from kaiwos.config import sources_config
 from kaiwos.db import Database
-from kaiwos.llm import LLMClient
+from kaiwos.llm import LLMClient, LLMError
 from kaiwos.pricing import describe, iqr_outliers
 from kaiwos.pricing.equipment import equipment_key, has_child_of_same_kind, is_group_header
 from kaiwos.readers import read_any
@@ -218,8 +221,32 @@ class Agent1:
         self.db, self.llm, self.settings = db, llm, settings
         self.system_prompt, self.prompt_version = load_prompt("agent1_gia_hop_dong")
 
+    def _collect_web(self, project, urls, search, years, as_of, raw_dir, sid, res, done, errors) -> None:
+        if search:
+            try:
+                cfg = sources_config()
+                found = discover(self.llm, years=years, as_of=as_of, keywords=cfg.get("keywords"),
+                                 vendors=cfg.get("vendors"))
+                done.append(f"Tự tìm web: {len(found)} đường dẫn")
+                urls += [c["url"] for c in found if c["url"] not in urls]
+            except LLMError as e:
+                errors.append(f"Tự tìm web: {e}")
+                res.warnings.append(f"Không tự tìm web được: {e}")
+        if not urls:
+            return
+        rep = collect_urls(self.db, self.llm, project, urls, raw_dir,
+                           self.settings.get("search", {}).get("request_delay_seconds", 3), self.system_prompt, sid)
+        done.append(f"Web: {rep.fetched} trang đọc được, {rep.tenders} gói, {rep.unit_prices} đơn giá, "
+                    f"{len(rep.skipped)} đã có từ trước")
+        errors += rep.errors
+        if rep.blocked:
+            res.warnings.append(f"{len(rep.blocked)} trang không đọc được – mở bằng trình duyệt, lưu vào input/manual/: "
+                                + " | ".join(rep.blocked))
+
     def run(self, project: str, *, boq_path: str | Path | None = None, manual_dir: str | Path = "input/manual",
-            output_root: str | Path = "output", as_of: date | None = None, ingest: bool = True) -> AgentResult:
+            output_root: str | Path = "output", as_of: date | None = None, ingest: bool = True,
+            search: bool = False, urls: list[str] | None = None,
+            raw_dir: str | Path = "data/raw") -> AgentResult:
         as_of = as_of or date.today()
         years = self.settings.get("search", {}).get("lookback_years", 3)
         sid = self.db.start_session(project, self.name, self.prompt_version)
@@ -230,11 +257,17 @@ class Agent1:
             done.append(f"Nạp thủ công: {rep.files} file ({len(rep.skipped)} đã nạp trước), {rep.tenders} gói, "
                         f"{rep.unit_prices} đơn giá, {rep.unverified} bản ghi bằng chứng chưa khớp nguyên văn")
             errors += rep.errors
+        if self.llm and (search or urls):
+            self._collect_web(project, list(urls or []), search, years, as_of, raw_dir, sid, res, done, errors)
         boq = read_boq_rows(boq_path) if boq_path else None
         if boq_path:
             done.append(f"Đọc bảng kê {Path(boq_path).name}: {len(boq)} dòng")
         tables = build_tables(self.db, project, boq, years, as_of)
         done.append(f"Bảng A {len(tables['A'])} gói, Bảng B {len(tables['B'])} hạng mục, Bảng C {len(tables['C'])} dòng")
+        undated = [t for t in self.db.tenders(project) if not t["approval_date"]]
+        if undated:
+            res.warnings.append(f"{len(undated)} gói chưa có ngày phê duyệt nên không vào Bảng A: "
+                                + "; ".join(t["package_name"][:80] for t in undated[:5]))
         if not tables["A"]:
             res.warnings.append("Chưa có dữ liệu gói thầu: hãy bỏ file KQLCNT/TBMT vào input/manual/ rồi chạy lại.")
         out = Path(output_root) / f"{datetime.now():%Y-%m-%d_%H%M}_{self.name}"

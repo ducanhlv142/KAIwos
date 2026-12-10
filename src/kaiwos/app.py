@@ -99,6 +99,9 @@ with tab_run:
     if choice in ("Agent 3 – Bản chào", "Chạy cả ba") and boq is None:
         st.info("Agent 3 cần bảng kê khối lượng; không có thì chỉ chạy được Agent 1 và 2.", title="Thiếu bảng kê")
 
+    search = st.checkbox("Agent 1 tự tìm nguồn giá trên web (mất vài phút)", key="search",
+                         help="Claude tìm đường dẫn công khai; KAIwos tải lại từng trang và đối chiếu trích dẫn.")
+
     if st.button("Chạy", type="primary", icon=":material/play_arrow:", disabled=not choice):
         try:
             budget = parse_budget(budget_text)
@@ -110,7 +113,8 @@ with tab_run:
             with st.spinner("Đang chạy, có thể mất vài phút khi gọi Claude…"):
                 if kind == "agent1":
                     results, errors = [orch.run_agent1(project, boq_path=boq, manual_dir=ROOT / "input/manual",
-                                                       output_root=out, as_of=date.today())], []
+                                                       output_root=out, as_of=date.today(), search=search,
+                                                       raw_dir=ROOT / "data/raw")], []
                 elif kind == "agent2":
                     results, errors = [orch.run_agent2(project, project_dir=ROOT / "input/project",
                                                        company_dir=ROOT / "input/company", boq_path=boq,
@@ -120,7 +124,8 @@ with tab_run:
                 else:
                     results, errors = orch.run_all(project, project_dir=ROOT / "input/project",
                                                    company_dir=ROOT / "input/company", boq_path=boq,
-                                                   manual_dir=ROOT / "input/manual", budget=budget, output_root=out)
+                                                   manual_dir=ROOT / "input/manual", budget=budget, output_root=out,
+                                                   search=search)
             for r in results:
                 with st.container(border=True):
                     st.markdown(f"**{r.agent}**")

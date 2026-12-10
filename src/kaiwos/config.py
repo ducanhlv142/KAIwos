@@ -17,3 +17,7 @@ def load_yaml(name: str) -> dict:
 
 def settings() -> dict:
     return load_yaml("settings")
+
+
+def sources_config() -> dict:
+    return load_yaml("sources")
