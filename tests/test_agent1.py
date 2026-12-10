@@ -75,3 +75,17 @@ def test_agent1_end_to_end(tmp_path):
                                               output_root=tmp_path / "out2", as_of=date(2026, 12, 9))
     assert "1 đã nạp trước" in res2.summary
     assert db.conn.execute("SELECT COUNT(*) FROM tenders").fetchone()[0] == 1
+
+
+def test_manual_file_with_only_unit_prices_not_reingested(tmp_path):
+    from kaiwos.collectors.manual import ingest_manual
+    from kaiwos.db import Database
+    from kaiwos.llm import FakeClient
+
+    (tmp_path / "bg.txt").write_text("Cảm biến gió đơn giá 100 đồng", encoding="utf-8")
+    reply = ('{"tenders": [], "unit_prices": [{"category": "cảm biến gió", "item_name": "Cảm biến gió", '
+             '"unit": "bộ", "price_vnd": 100, "evidence": "Cảm biến gió đơn giá 100 đồng", "confidence": "Cao"}]}')
+    db = Database(":memory:")
+    first = ingest_manual(db, FakeClient([reply]), "T", tmp_path)
+    second = ingest_manual(db, FakeClient([reply]), "T", tmp_path)
+    assert first.unit_prices == 1 and second.unit_prices == 0 and second.skipped == ["bg.txt"]

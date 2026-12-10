@@ -35,6 +35,21 @@ def _flat_text(doc) -> str:
     return "\n\n".join(p for p in parts if p)
 
 
+def merge_same_contract(tenders: list[dict]) -> list[dict]:
+    """Một file dài bị cắt nhiều đoạn có thể trả cùng một hợp đồng nhiều lần: gộp theo giá trúng, bù trường trống."""
+    merged: list[dict] = []
+    for r in tenders:
+        same = next((m for m in merged if r.get("award_price") and m.get("award_price") == r.get("award_price")
+                     and m.get("notice_no") in (None, r.get("notice_no"))), None)
+        if same is None:
+            merged.append(dict(r))
+            continue
+        for k, v in r.items():
+            if same.get(k) in (None, ""):
+                same[k] = v
+    return merged
+
+
 def ingest_manual(db: Database, llm: LLMClient, project: str, folder: str | Path = "input/manual",
                   system: str = "", session_id: int | None = None) -> IngestReport:
     rep = IngestReport()
@@ -43,8 +58,9 @@ def ingest_manual(db: Database, llm: LLMClient, project: str, folder: str | Path
             continue
         rep.files += 1
         sha = sha256_file(f)
-        if db.conn.execute("SELECT 1 FROM tenders WHERE source_id=(SELECT id FROM sources WHERE sha256=?)",
-                           (sha,)).fetchone():
+        if db.conn.execute("SELECT 1 FROM sources s WHERE s.sha256=? AND ("
+                           "EXISTS (SELECT 1 FROM tenders t WHERE t.source_id=s.id) OR "
+                           "EXISTS (SELECT 1 FROM unit_prices u WHERE u.source_id=s.id))", (sha,)).fetchone():
             rep.skipped.append(f.name)
             continue
         try:
@@ -54,7 +70,7 @@ def ingest_manual(db: Database, llm: LLMClient, project: str, folder: str | Path
                 raise ValueError("không đọc được nội dung (file rỗng hoặc scan không OCR được)")
             src = db.add_source(file_path=str(f), raw_path=str(f), kind="manual", sha256=sha)
             tenders, prices = extract_records(llm, text, f.name, system)
-            for r in tenders:
+            for r in merge_same_contract(tenders):
                 rep.unverified += bool(r.pop("_evidence_unverified", False))
                 try:
                     db.add_tender(project, src, **{k: v for k, v in r.items() if k in _TENDER_KEYS and v is not None})
