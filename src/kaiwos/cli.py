@@ -56,34 +56,16 @@ def run_agent1(
     manual: Path = typer.Option(Path("input/manual"), help="Thư mục file tự tải về"),
     url: list[str] = typer.Option([], help="URL công khai cần thu thập (có thể lặp lại)"),
     no_llm: bool = typer.Option(False, help="Không gọi LLM: chỉ dựng bảng từ dữ liệu đã có trong DB"),
+    search: bool = typer.Option(False, help="Tự tìm nguồn giá AWOS trên web bằng Claude (mất vài phút)"),
 ) -> None:
-    """Agent 1 – giá hợp đồng AWOS: nạp dữ liệu, dựng Bảng A/B/C, xuất A1."""
-    from kaiwos.agents.agent1 import Agent1
-    from kaiwos.collectors.web import collect_urls
-    from kaiwos.config import ROOT, settings
-    from kaiwos.db import Database
-    from kaiwos.llm import make_client
-
-    cfg = settings()
-    db = Database(ROOT / cfg.get("paths", {}).get("db", "data/kaiwos.db"))
-    llm = None if no_llm else make_client(cfg)
-    agent = Agent1(db, llm, cfg)
-    if url and llm:
-        sid = db.start_session(project, "agent1-web", agent.prompt_version)
-        rep = collect_urls(db, llm, project, url, ROOT / "data/raw",
-                           cfg.get("search", {}).get("request_delay_seconds", 3), agent.system_prompt, sid)
-        db.end_session(sid, done=f"Web: {rep.fetched} trang, {rep.tenders} gói, {rep.unit_prices} đơn giá",
-                       errors="; ".join(rep.errors + rep.blocked))
-        typer.echo(f"Web: {rep.fetched} trang đọc được, {len(rep.blocked)} bị chặn/không dùng được")
-        for b in rep.blocked:
-            typer.echo(f"  ! {b}")
-    res = agent.run(project, boq_path=boq, manual_dir=manual, output_root=ROOT / "output", as_of=date.today(),
-                    ingest=not no_llm)
-    typer.echo(res.summary)
-    for w in res.warnings:
-        typer.echo(f"CẢNH BÁO: {w}")
-    for f in res.files:
-        typer.echo(f"-> {f}")
+    """Agent 1 – giá hợp đồng AWOS: tự tìm web (--search), nạp file, dựng Bảng A/B/C, xuất A1."""
+    if no_llm and (search or url):
+        typer.echo("--search/--url cần LLM, không dùng cùng --no-llm")
+        raise typer.Exit(1)
+    orch, _ = _orchestrator(llm=not no_llm)
+    res = orch.run_agent1(project, boq_path=boq, manual_dir=manual, output_root=_root() / "output",
+                          as_of=date.today(), ingest=not no_llm, search=search, urls=url, raw_dir=_root() / "data/raw")
+    _report(res)
 
 
 @run_app.command("agent2")
@@ -128,11 +110,12 @@ def run_all(
     manual: Path = typer.Option(Path("input/manual")),
     boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx (cần để chạy Agent 3)"),
     budget: Optional[float] = typer.Option(None, help="Giá gói thầu (VNĐ) nếu đã có"),
+    search: bool = typer.Option(False, help="Agent 1 tự tìm nguồn giá trên web"),
 ) -> None:
     """Chạy lần lượt Agent 1, Agent 2, Agent 3 (Agent 3 cần --boq)."""
     orch, _ = _orchestrator()
     results, errors = orch.run_all(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
-                                   manual_dir=manual, budget=budget, output_root=_root() / "output")
+                                   manual_dir=manual, budget=budget, output_root=_root() / "output", search=search)
     for r in results:
         typer.echo(f"== {r.agent}")
         _report(r)

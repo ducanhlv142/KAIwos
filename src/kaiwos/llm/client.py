@@ -18,6 +18,10 @@ class LLMClient(ABC):
     @abstractmethod
     def complete(self, prompt: str, system: str = "", max_tokens: int = 4096) -> str: ...
 
+    def research(self, prompt: str, system: str = "") -> str:
+        """Gọi model kèm công cụ tìm/đọc web (chỉ đọc). Backend không hỗ trợ thì báo lỗi rõ."""
+        raise LLMError("Backend LLM này chưa hỗ trợ tự tìm web; đặt llm.backend = claude_cli")
+
     def complete_json(self, prompt: str, system: str = "", max_tokens: int = 4096):
         """Gọi model và parse JSON trong câu trả lời (chấp nhận bọc ```json)."""
         text = self.complete(prompt + "\n\nChỉ trả về JSON hợp lệ, không giải thích.", system, max_tokens)
@@ -50,15 +54,26 @@ class ClaudeCLIClient(LLMClient):
             raise LLMError("Không tìm thấy lệnh 'claude'. Cài Claude Code hoặc đổi llm.backend sang anthropic_api.")
 
     def complete(self, prompt: str, system: str = "", max_tokens: int = 4096) -> str:
-        cmd = [self.exe, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
+        return self._run(prompt, system, ["--tools", ""], self.timeout)
+
+    def research(self, prompt: str, system: str = "") -> str:
+        # Chỉ cấp hai công cụ đọc web: nội dung trang lạ không thể làm model đọc/ghi file hay chạy lệnh trên máy.
+        web = "WebSearch,WebFetch"
+        return self._run(prompt, system, ["--tools", web, "--allowedTools", web], max(self.timeout, 1200))
+
+    def _run(self, prompt: str, system: str, tool_args: list[str], timeout: int) -> str:
+        cmd = [self.exe, "-p", "--output-format", "json", *tool_args, "--no-session-persistence",
                "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", ""]
         if self.model:
             cmd += ["--model", self.model]
         if system:
             cmd += ["--system-prompt", system]
         with tempfile.TemporaryDirectory(prefix="kaiwos_llm_") as cwd:
-            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                               timeout=self.timeout, cwd=cwd)
+            try:
+                r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
+                                   timeout=timeout, cwd=cwd)
+            except subprocess.TimeoutExpired as e:
+                raise LLMError(f"claude CLI quá {timeout}s chưa trả lời") from e
         if r.returncode != 0:
             raise LLMError(f"claude CLI lỗi ({r.returncode}): {(r.stderr or r.stdout)[:300]}")
         try:

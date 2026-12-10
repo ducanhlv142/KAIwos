@@ -12,11 +12,29 @@ import httpx
 
 from kaiwos.agents.extract import extract_records
 from kaiwos.db import Database
-from kaiwos.llm import LLMClient
+from kaiwos.llm import LLMClient, LLMError
 
 UA = "KAIwos/0.1 (nghien cuu gia dau thau noi bo; khong cao hang loat)"
 _BLOCK = re.compile(r"captcha|recaptcha|hcaptcha|cf-challenge|access denied|just a moment", re.I)
 _LOGIN = re.compile(r"đăng nhập|dang nhap|sign in|log in", re.I)
+
+
+# Nguồn chính thức mới được giữ mức tin cậy "Cao"; báo chí / trang tổng hợp tối đa "Trung bình".
+_OFFICIAL = ("gov.vn", "vatm.vn", "acv.vn", "vietnamairport.vn")
+
+
+def is_official(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == d or host.endswith("." + d) for d in _OFFICIAL)
+
+
+def _cap_confidence(record: dict, url: str) -> dict:
+    record.pop("_evidence_unverified", None)
+    if record.get("confidence") == "Cao" and not is_official(url):
+        record["confidence"] = "Trung bình"
+        note = "Nguồn không phải trang chính thức"
+        record["notes"] = f"{record['notes']}; {note}" if record.get("notes") else note
+    return record
 
 
 @dataclass
@@ -40,6 +58,16 @@ def classify_block(status: int, html: str, text: str) -> str:
         return ("Nội dung quá ít (trang tải bằng JavaScript hoặc cần đăng nhập) – cần người dùng tự tải file"
                 if _LOGIN.search(html) or "<script" in html else "Nội dung quá ít")
     return ""
+
+
+def make_http_client() -> httpx.Client:
+    """Xác minh chứng chỉ bằng kho của hệ điều hành (như trình duyệt): nhiều trang .vn thiếu chứng chỉ trung gian.
+    Vẫn kiểm tra đầy đủ, KHÔNG tắt xác minh."""
+    import ssl
+
+    import truststore
+
+    return httpx.Client(headers={"User-Agent": UA}, verify=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
 
 
 def robots_allowed(url: str, client: httpx.Client) -> bool:
@@ -85,6 +113,7 @@ class WebReport:
     tenders: int = 0
     unit_prices: int = 0
     errors: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)      # đã thu thập từ trước
 
 
 def collect_urls(db: Database, llm: LLMClient, project: str, urls: list[str], raw_dir: str | Path = "data/raw",
@@ -93,28 +122,35 @@ def collect_urls(db: Database, llm: LLMClient, project: str, urls: list[str], ra
     from kaiwos.collectors.manual import _PRICE_KEYS, _TENDER_KEYS
 
     rep, own = WebReport(), client is None
-    client = client or httpx.Client(headers={"User-Agent": UA})
+    client = client or make_http_client()
     try:
         for i, url in enumerate(urls):
             if i:
                 time.sleep(delay)
+            if db.conn.execute("SELECT 1 FROM sources WHERE url=?", (url,)).fetchone():
+                rep.skipped.append(url)
+                continue
             res = fetch_page(url, client, Path(raw_dir))
             if not res.ok:
                 db.log_inaccessible(url, res.reason, project, session_id)
                 rep.blocked.append(f"{url}: {res.reason}")
                 continue
             rep.fetched += 1
+            try:
+                tenders, prices = extract_records(llm, res.text, url, system)
+            except LLMError as e:                    # lỗi ở một trang không làm hỏng cả đợt; lần sau thử lại
+                rep.errors.append(f"{url}: {e}")
+                continue
             src = db.add_source(url=url, raw_path=str(res.raw_path), kind="web")
-            tenders, prices = extract_records(llm, res.text, url, system)
             for r in tenders:
-                r.pop("_evidence_unverified", None)
+                r = _cap_confidence(r, url)
                 try:
                     db.add_tender(project, src, **{k: v for k, v in r.items() if k in _TENDER_KEYS and v is not None})
                     rep.tenders += 1
                 except ValueError as e:
                     rep.errors.append(f"{url}: {e}")
             for r in prices:
-                r.pop("_evidence_unverified", None)
+                r = _cap_confidence(r, url)
                 try:
                     db.add_unit_price(project, src, **{k: v for k, v in r.items() if k in _PRICE_KEYS and v is not None})
                     rep.unit_prices += 1

@@ -48,6 +48,7 @@ Bốn tab: **Dữ liệu đầu vào** (nạp file), **Chạy agent**, **Dữ li
 
 ```powershell
 kaiwos run agent1 --project AWOS-04 --boq "Bang_ke.xlsx"      # giá hợp đồng + bảng giá
+kaiwos run agent1 --search --boq "Bang_ke.xlsx"               # tự tìm nguồn giá trên web rồi dựng bảng
 kaiwos run agent2 --project AWOS-04 --boq "Bang_ke.xlsx"      # đánh giá và chiến lược
 kaiwos run agent3 --project AWOS-04 --boq "Bang_ke.xlsx" --budget 12500000000
 kaiwos run all    --project AWOS-04 --boq "Bang_ke.xlsx"      # lần lượt cả ba
@@ -90,6 +91,8 @@ kaiwos golden run                       # chạy lại ca chuẩn để chắc k
 Mỗi lần sửa prompt tăng phiên bản và ghi vào `prompts/CHANGELOG.md`.
 
 ## Về nguồn dữ liệu web
+
+**Tự tìm (`--search`, hoặc ô đánh dấu trên giao diện):** Claude đã đăng nhập trên máy được cấp đúng hai công cụ tìm và đọc web để đề xuất đường dẫn (cần `llm.backend: claude_cli`, mất vài phút). KAIwos tự tải lại từng trang, lưu bản gốc vào `data/raw/` rồi mới trích số liệu có đối chiếu nguyên văn. Câu lệnh gửi đi chỉ chứa từ khoá chung, không có tên dự án hay dữ liệu nội bộ. Báo chí và trang tổng hợp được xếp tối đa "Trung bình". Gói chưa rõ ngày phê duyệt không vào Bảng A và được liệt kê trong cảnh báo.
 
 Bộ thu thập tôn trọng `robots.txt`, giãn cách yêu cầu, và **không vượt captcha, không đăng nhập hộ**. Trang cần đăng nhập, captcha, lỗi 401/403/429 hoặc cần JavaScript sẽ được ghi vào sheet "Nguồn không truy cập được"; hãy tự tải file về và thả vào `input/manual/`.
 

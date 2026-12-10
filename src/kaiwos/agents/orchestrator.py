@@ -59,7 +59,7 @@ class Orchestrator:
     def run_all(self, project: str, *, project_dir: str | Path, company_dir: str | Path,
                 boq_path: str | Path | None = None, manual_dir: str | Path = "input/manual",
                 budget: float | None = None, output_root: str | Path = "output",
-                as_of: date | None = None) -> tuple[list[AgentResult], list[str]]:
+                as_of: date | None = None, search: bool = False) -> tuple[list[AgentResult], list[str]]:
         """Agent 1 -> Agent 2 -> Agent 3; Agent 3 dùng Bảng C của Agent 1 và chiến lược của Agent 2. Trả (kết quả, lỗi)."""
         results: list[AgentResult] = []
         errors: list[str] = []
@@ -73,7 +73,7 @@ class Orchestrator:
                 errors.append(f"{name}: {e}")
 
         step("agent1", lambda: self.run_agent1(project, boq_path=boq_path, manual_dir=manual_dir,
-                                               output_root=output_root, as_of=as_of))
+                                               output_root=output_root, as_of=as_of, search=search))
         step("agent2", lambda: self.run_agent2(project, project_dir=project_dir, company_dir=company_dir,
                                                boq_path=boq_path, output_root=output_root))
         if "agent1" in got and boq_path:
