@@ -13,6 +13,7 @@ from kaiwos.collectors.manual import ingest_manual
 from kaiwos.db import Database
 from kaiwos.llm import LLMClient
 from kaiwos.pricing import describe, iqr_outliers
+from kaiwos.pricing.equipment import equipment_key, has_child_of_same_kind, is_group_header
 from kaiwos.readers import read_any
 from kaiwos.readers.project import _canon, _find_cols, _ROMAN
 from kaiwos.writers import Col, Meta, SheetSpec, write_docx, write_xlsx
@@ -82,27 +83,47 @@ def build_tables(db: Database, project: str, boq_rows: list[dict] | None, years:
         ps = by_cat.get(cat)
         if not ps:
             continue
-        v = [p["price_vnd"] for p in ps]
+        v = [price for _, price in sorted({(p["source_id"], p["price_vnd"]) for p in ps})]   # lặp trong 1 nguồn = 1 mẫu
         d = describe(v)
         out = iqr_outliers(v)
         bang_b.append({"category": cat, **d, "sources": "; ".join(sorted({str(p["source_id"]) for p in ps})),
                        "note": f"{len(out)} giá trị ngoại lai (IQR)" if out else ""})
 
     bang_c = []
-    for r in boq_rows or []:
-        ref = None
-        if r["qty"] is not None and r["unit"]:
-            ref, score = match_reference(r["item"], prices)
-        same = [p["price_vnd"] for p in prices if ref and p["category"] == ref["category"]
-                and SequenceMatcher(None, _canon(p["item_name"]), _canon(ref["item_name"])).ratio() >= MATCH_THRESHOLD]
+    rows = boq_rows or []
+    for i, r in enumerate(rows):
+        priced_row = r["qty"] is not None and r["unit"] and not is_group_header(r["item"]) \
+            and not has_child_of_same_kind(rows, i)
+        ref, same, by_kind = None, [], False
+        if priced_row:
+            ref, _ = match_reference(r["item"], prices)
+            if ref:
+                same = [p for p in prices if p["category"] == ref["category"]
+                        and SequenceMatcher(None, _canon(p["item_name"]), _canon(ref["item_name"])).ratio()
+                        >= MATCH_THRESHOLD]
+            elif key := equipment_key(r["item"]):
+                same = [p for p in prices if equipment_key(p["item_name"]) == key]
+                ref, by_kind = (same[0], True) if same else (None, False)
+        # một mức giá lặp lại trong cùng nguồn (VD thiết bị chính và dự phòng) chỉ là một mẫu
+        v = [price for _, price in sorted({(p["source_id"], p["price_vnd"]) for p in same})]
+        basis = ""
+        if v:
+            vat = {p.get("vat_included") for p in same}
+            vat_txt = "đã gồm VAT" if vat == {1} else "chưa gồm VAT" if vat == {0} else "CHƯA RÕ VAT"
+            basis = f"Trung vị {len(v)} mẫu, hạng mục '{ref['item_name']}' (nguồn #{ref['source_id']}); {vat_txt}"
+            if by_kind:
+                basis = "Ghép theo loại thiết bị – cần xác nhận tương đương cấu hình. " + basis
+            if any(p.get("confidence") == "Thấp" for p in same):
+                basis += "; có mẫu độ tin cậy Thấp"
+        elif r["qty"] is not None and r["unit"]:
+            basis = "Cần báo giá hãng" if priced_row else "Dòng tiêu đề nhóm – tính giá ở dòng con"
         bang_c.append({**r,
-                       "ref_price": statistics.median(same) if same else None,
-                       "ref_min": min(same) if same else None, "ref_max": max(same) if same else None,
-                       "ref_n": len(same),
-                       "range": f"{min(same):,.0f} – {max(same):,.0f}" if same else "",
-                       "proposed": statistics.median(same) if same else None,
-                       "basis": (f"Trung vị {len(same)} mẫu, hạng mục '{ref['item_name']}' (nguồn #{ref['source_id']})"
-                                 if same else ("Cần báo giá hãng" if r["qty"] is not None and r["unit"] else ""))})
+                       "ref_price": statistics.median(v) if v else None,
+                       "ref_min": min(v) if v else None, "ref_max": max(v) if v else None,
+                       "ref_n": len(v),
+                       "range": f"{min(v):,.0f} – {max(v):,.0f}" if v else "",
+                       "proposed": statistics.median(v) if v else None,
+                       "basis": basis})
     return {"tenders": tenders, "A": bang_a, "B": bang_b, "C": bang_c}
 
 

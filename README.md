@@ -95,7 +95,9 @@ Bộ thu thập tôn trọng `robots.txt`, giãn cách yêu cầu, và **không 
 
 ## Giới hạn hiện tại
 
-- Chưa có dữ liệu giá thật trong kho: chưa nạp KQLCNT/TBMT, nên Bảng A/B trống và tổng giá Agent 3 bằng 0 cho tới khi nạp dữ liệu.
+- Kho giá còn mỏng: mỗi hạng mục có ít mẫu thì ba phương án của Agent 3 gần như trùng giá; hạng mục chưa có mẫu không được tính vào tổng.
+- PDF scan được OCR (tự xoay trang bảng nằm ngang, đọc thêm một lượt sau khi xoá đường kẻ), nhưng số và mã hiệu đọc từ bản scan vẫn cần đối chiếu bản gốc.
+- Bảng C ghép đơn giá theo loại thiết bị khi tên không giống nhau; cần xác nhận tương đương cấu hình và tình trạng VAT ghi ở cột căn cứ.
 - Danh mục văn bản pháp luật (`config/legal_registry.yaml`) chưa có văn bản nào được xác nhận hiệu lực.
 - AWOS-04 chưa có HSMT nên chưa có giá gói thầu; nhập ở thanh bên hoặc `--budget` khi có.
 - File Excel/Word xuất ra đã kiểm tra bằng thư viện đọc lại, chưa mở bằng Excel/Word thật.

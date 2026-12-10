@@ -96,6 +96,39 @@ def test_pdf_scan_ocr(tmp_path):
     assert d.pages[0].ocr_confidence is not None
 
 
+def test_pdf_scan_rotated_page_is_straightened(tmp_path):
+    src = pymupdf.open()
+    page = src.new_page(width=600, height=400)
+    for i in range(10):
+        page.insert_text((30, 40 + i * 34), "Weather observation system equipment price table", fontsize=18)
+    pix = page.get_pixmap(dpi=200)
+    pdf = pymupdf.open()
+    pg = pdf.new_page(width=400, height=600)
+    pg.insert_image(pg.rect, stream=pix.tobytes("png"), rotate=90)   # trang bảng nằm ngang
+    p = tmp_path / "rot.pdf"
+    pdf.save(p)
+    d = read_any(p)
+    assert "equipment price table" in d.pages[0].text.lower()
+    assert d.pages[0].ocr_confidence > 75
+
+
+def test_table_lines_detected_and_removed():
+    from PIL import Image, ImageDraw
+
+    from kaiwos.readers.pdf_reader import _without_table_lines
+
+    img = Image.new("L", (900, 900), 255)
+    d = ImageDraw.Draw(img)
+    for v in (100, 400, 700):
+        d.line([(100, v), (700, v)], fill=0, width=3)
+        d.line([(v, 100), (v, 700)], fill=0, width=3)
+    d.rectangle([200, 200, 230, 230], fill=0)               # nét chữ ngắn phải được giữ lại
+    out = _without_table_lines(img)
+    assert out.getpixel((300, 100)) == 255 and out.getpixel((400, 300)) == 255
+    assert out.getpixel((215, 215)) == 0
+    assert _without_table_lines(Image.new("L", (900, 900), 255)) is None
+
+
 def test_zip_reads_members_and_blocks_zip_slip(tmp_path):
     p = tmp_path / "a.zip"
     with zipfile.ZipFile(p, "w") as z:

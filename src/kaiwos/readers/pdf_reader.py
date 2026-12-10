@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .document import Document, Page, Table
@@ -35,20 +36,94 @@ def _ocr_available() -> bool:
         return False
 
 
+LOW_CONF = 75       # dưới ngưỡng này thử phát hiện trang bị xoay
+MIN_OSD_CONF = 2.0  # độ tin cậy tối thiểu của Tesseract khi phát hiện hướng trang
+
+
+def _ocr_image(img, lang: str) -> tuple[str, float | None]:
+    import pytesseract
+
+    data = pytesseract.image_to_data(img, lang=lang, output_type=pytesseract.Output.DICT)
+    confs = [float(c) for c, w in zip(data["conf"], data["text"]) if w.strip() and float(c) >= 0]
+    text = pytesseract.image_to_string(img, lang=lang)
+    return text, (sum(confs) / len(confs) if confs else None)
+
+
+def _detect_rotation(img) -> int:
+    """Góc (theo chiều kim đồng hồ) cần xoay để trang đứng thẳng; 0 nếu không xác định được."""
+    import pytesseract
+
+    try:
+        osd = pytesseract.image_to_osd(img, output_type=pytesseract.Output.DICT)
+    except Exception:  # noqa: BLE001 - thiếu osd.traineddata hoặc trang quá ít chữ
+        return 0
+    return int(osd["rotate"]) % 360 if float(osd["orientation_conf"]) >= MIN_OSD_CONF else 0
+
+
+MONEY = re.compile(r"\d{1,3}(?:[.,]\d{3}){2,}")   # số từ hàng triệu trở lên
+LINE_PX = 200       # đoạn tối liên tục dài hơn mức này (ở 300 dpi) coi là đường kẻ bảng
+TABLE_MARK = "[OCR lượt 2 – đã xoá đường kẻ bảng, bổ sung chữ/số bị sót ở lượt 1]"
+
+
+def _long_runs(dark, width: int):
+    """Mặt nạ các pixel nằm trong đoạn ngang tối liên tục dài >= width."""
+    import numpy as np
+
+    h, w = dark.shape
+    if w < width:
+        return np.zeros_like(dark)
+    c = np.zeros((h, w + 1), np.int32)
+    c[:, 1:] = dark.cumsum(1)
+    start = (c[:, width:] - c[:, :-width]) == width          # vị trí bắt đầu một đoạn đủ dài
+    n = start.shape[1]
+    e = np.zeros((h, n + 1), np.int32)
+    e[:, 1:] = start.cumsum(1)
+    j = np.arange(w)
+    return (e[:, np.minimum(j + 1, n)] - e[:, np.clip(j - width + 1, 0, n)]) > 0
+
+
+def _without_table_lines(img):
+    """Trả ảnh đã xoá đường kẻ nếu trang có bảng (>= 3 đường ngang và >= 3 đường dọc), ngược lại None."""
+    import numpy as np
+    from PIL import Image
+
+    a = np.array(img.convert("L"))
+    dark = a < 170
+    hor, ver = _long_runs(dark, LINE_PX), _long_runs(dark.T, LINE_PX).T
+
+    def count(flags) -> int:                                    # gộp các pixel liền nhau thành một đường
+        return int((flags[1:] & ~flags[:-1]).sum() + flags[0])
+
+    if count(hor.any(axis=1)) < 3 or count(ver.any(axis=0)) < 3:
+        return None
+    a[hor | ver] = 255
+    return Image.fromarray(a)
+
+
 def _ocr_page(page, lang: str) -> tuple[str, float | None]:
-    """OCR bằng PyMuPDF (render) + Tesseract; không cần poppler."""
+    """OCR bằng PyMuPDF (render) + Tesseract; không cần poppler. Tự xoay trang bảng nằm ngang."""
     import io
 
-    import pytesseract
     from PIL import Image
 
     pix = page.get_pixmap(dpi=300)
     img = Image.open(io.BytesIO(pix.tobytes("png")))
-    data = pytesseract.image_to_data(img, lang=lang, output_type=pytesseract.Output.DICT)
-    words = [w for w in data["text"] if w.strip()]
-    confs = [float(c) for c, w in zip(data["conf"], data["text"]) if w.strip() and float(c) >= 0]
-    text = pytesseract.image_to_string(img, lang=lang)
-    return text, (sum(confs) / len(confs) if confs and words else None)
+    text, conf = _ocr_image(img, lang)
+    rotated = False
+    if conf is None or conf < LOW_CONF:
+        angle = _detect_rotation(img)
+        if angle:
+            turned = img.rotate(-angle, expand=True)                # PIL xoay ngược chiều kim đồng hồ
+            t2, c2 = _ocr_image(turned, lang)
+            if c2 is not None and (conf is None or c2 > conf):
+                text, conf, img, rotated = t2, c2, turned, True
+    # lượt 2 chỉ cho trang bảng đáng ngờ: bảng nằm ngang hoặc có số tiền
+    cleaned = _without_table_lines(img) if rotated or MONEY.search(text) else None
+    if cleaned is not None:
+        extra, _ = _ocr_image(cleaned, lang)
+        if extra.strip():
+            text = f"{text.strip()}\n\n{TABLE_MARK}\n{extra.strip()}"
+    return text, conf
 
 
 def read_pdf(path: Path, ocr_lang: str = "vie+eng", extract_tables: bool = True) -> Document:
