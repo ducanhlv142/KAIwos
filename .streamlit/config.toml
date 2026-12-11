@@ -1,0 +1,24 @@
+# Giao diện KAIwos: "đài khí tượng ban đêm" – nền xanh đêm, nhấn màu cyan/xanh radar, cảnh báo hổ phách.
+# Chạy `streamlit run src/kaiwos/app.py` từ thư mục gốc dự án để nhận cấu hình này.
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#0a9dc0"
+backgroundColor = "#06101d"
+secondaryBackgroundColor = "#0d1b2e"
+textColor = "#e6f1ff"
+linkColor = "#67e8f9"
+borderColor = "#1f3a5c"
+codeBackgroundColor = "#0a1626"
+codeTextColor = "#7dd3fc"
+baseRadius = "0.75rem"
+showWidgetBorder = true
+chartCategoricalColors = ["#22d3ee", "#34d399", "#fbbf24", "#a78bfa", "#f472b6", "#60a5fa"]
+
+[theme.sidebar]
+backgroundColor = "#040b15"
+secondaryBackgroundColor = "#0b1829"
+borderColor = "#17304d"

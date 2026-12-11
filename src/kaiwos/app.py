@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from kaiwos.config import ROOT, settings
+from kaiwos.ui_theme import agent_cards_html, hero_html, last_runs, loading_html
 from kaiwos.ui_helpers import INPUT_GROUPS, list_inputs, list_outputs, parse_budget, save_upload
 
 st.set_page_config(page_title="KAIwos – hỗ trợ đấu thầu AWOS", page_icon=":material/air:", layout="wide")
@@ -59,17 +60,35 @@ def show_result(res) -> None:
 
 # ---------------- thanh bên ----------------
 with st.sidebar:
-    st.title("KAIwos")
+    st.title("KAIwos", anchor=False)
     st.caption("Hỗ trợ đấu thầu AWOS – VTD")
-    project = st.text_input("Dự án", value="AWOS-04", key="project")
-    budget_text = st.text_input("Giá gói thầu (VNĐ, nếu đã có)", key="budget", placeholder="để trống nếu chưa có HSMT")
-    st.caption("Tài liệu nội bộ – do AI hỗ trợ soạn, cần người có thẩm quyền rà soát trước khi sử dụng.")
+    project = st.text_input("Dự án", value="AWOS-04", key="project", icon=":material/flight_takeoff:")
+    budget_text = st.text_input("Giá gói thầu (VNĐ, nếu đã có)", key="budget", icon=":material/payments:",
+                                placeholder="để trống nếu chưa có HSMT")
+    st.caption(":material/shield: Tài liệu nội bộ – do AI hỗ trợ soạn, cần người có thẩm quyền rà soát trước khi sử dụng.")
 
-tab_in, tab_run, tab_data, tab_out = st.tabs(["Dữ liệu đầu vào", "Chạy agent", "Dữ liệu giá", "Kết quả"])
+# ---------------- header + chỉ số (lấy từ dữ liệu thật) ----------------
+st.html(hero_html(project))
+
+db = get_db()
+years = settings().get("search", {}).get("lookback_years", 3)
+tenders = db.tenders(project or None, years=years, as_of=date.today())
+prices = [dict(r) for r in db.conn.execute("SELECT * FROM unit_prices WHERE project=?", (project,))]
+outs = list_outputs(ROOT)
+
+with st.container(horizontal=True):
+    st.metric("Gói thầu đã thu thập", len(tenders), border=True,
+              help=f"Trong {years} năm gần nhất. {sum(1 for t in tenders if t.get('award_price'))} gói có giá trúng thầu.")
+    st.metric("Đơn giá hạng mục", len(prices), border=True, help="Mỗi đơn giá đều có nguồn và trích dẫn")
+    st.metric("Tài liệu đầu vào", sum(len(list_inputs(ROOT, g)) for g in INPUT_GROUPS.values()), border=True)
+    st.metric("Bộ kết quả đã xuất", len(outs), border=True)
+
+tab_run, tab_in, tab_data, tab_out = st.tabs([":material/radar: Chạy agent", ":material/upload_file: Dữ liệu đầu vào",
+                                              ":material/query_stats: Dữ liệu giá", ":material/folder_open: Kết quả"])
 
 # ---------------- đầu vào ----------------
 with tab_in:
-    st.subheader("Nạp file")
+    st.subheader("Nạp file", anchor=False)
     with st.form("upload", clear_on_submit=True):
         label = st.selectbox("Loại tài liệu", list(INPUT_GROUPS))
         files = st.file_uploader("Chọn file (PDF, DOCX, XLSX, CSV, MD, TXT, HTML, ZIP)", accept_multiple_files=True)
@@ -83,7 +102,7 @@ with tab_in:
                 st.success(f"Đã lưu {dest.relative_to(ROOT)}")
             except ValueError as e:
                 st.error(str(e))
-    st.subheader("File hiện có")
+    st.subheader("File hiện có", anchor=False)
     for label, grp in INPUT_GROUPS.items():
         items = list_inputs(ROOT, grp)
         with st.expander(f"{label} ({len(items)})"):
@@ -97,12 +116,13 @@ with tab_in:
 
 # ---------------- chạy agent ----------------
 with tab_run:
-    st.subheader("Chạy agent")
-    choice = st.segmented_control("Agent", list(AGENTS), default=list(AGENTS)[0], key="agent_choice")
+    choice = st.segmented_control("Chọn agent", list(AGENTS), default=list(AGENTS)[0], key="agent_choice")
+    st.html(agent_cards_html(AGENTS.get(choice), last_runs([d.name for d, _ in outs])))
     boqs = boq_candidates()
-    boq_label = st.selectbox("Bảng kê khối lượng (.xlsx)", ["(không dùng)"] + [str(p.relative_to(ROOT)) for p in boqs],
+    left, right = st.columns(2, vertical_alignment="bottom")
+    boq_label = left.selectbox("Bảng kê khối lượng (.xlsx)", ["(không dùng)"] + [str(p.relative_to(ROOT)) for p in boqs],
                              help="Cần cho Agent 3 và để Agent 1 dựng Bảng C.")
-    boq_extra = st.text_input("…hoặc đường dẫn tới bảng kê khác", placeholder=r"D:\...\Bang_ke.xlsx")
+    boq_extra = right.text_input("…hoặc đường dẫn tới bảng kê khác", placeholder=r"D:\...\Bang_ke.xlsx")
     boq: Path | None = Path(boq_extra) if boq_extra.strip() else (
         ROOT / boq_label if boq_label != "(không dùng)" else None)
     if choice in ("Agent 3 – Bản chào", "Chạy cả ba") and boq is None:
@@ -111,7 +131,7 @@ with tab_run:
     search = st.checkbox("Agent 1 tự tìm nguồn giá trên web (mất vài phút)", key="search",
                          help="Claude tìm đường dẫn công khai; KAIwos tải lại từng trang và đối chiếu trích dẫn.")
 
-    if st.button("Chạy", type="primary", icon=":material/play_arrow:", disabled=not choice):
+    if st.button("Chạy", type="primary", icon=":material/rocket_launch:", disabled=not choice, key="run_button"):
         try:
             budget = parse_budget(budget_text)
             if boq is not None and not boq.is_file():
@@ -119,7 +139,9 @@ with tab_run:
             kind = AGENTS[choice]
             orch = get_orchestrator()
             out = ROOT / "output"
-            with st.spinner("Đang chạy, có thể mất vài phút khi gọi Claude…"):
+            loading = st.empty()
+            loading.html(loading_html(f"{choice} đang chạy"))
+            try:
                 if kind == "agent1":
                     results, errors = [orch.run_agent1(project, boq_path=boq, manual_dir=ROOT / "input/manual",
                                                        output_root=out, as_of=date.today(), search=search,
@@ -135,9 +157,11 @@ with tab_run:
                                                    company_dir=ROOT / "input/company", boq_path=boq,
                                                    manual_dir=ROOT / "input/manual", budget=budget, output_root=out,
                                                    search=search)
+            finally:
+                loading.empty()
             for r in results:
                 with st.container(border=True):
-                    st.markdown(f"**{r.agent}**")
+                    st.markdown(f":material/check_circle: **{r.agent}**")
                     show_result(r)
             for e in errors:
                 st.error(e, title="Một bước bị lỗi")
@@ -148,22 +172,51 @@ with tab_run:
 
 # ---------------- dữ liệu giá ----------------
 with tab_data:
-    st.subheader("Gói thầu đã thu thập (3 năm gần nhất)")
-    rows = get_db().tenders(project or None, years=settings().get("search", {}).get("lookback_years", 3),
-                            as_of=date.today())
-    if rows:
-        df = pd.DataFrame(rows)
-        shown = [c for c in ("package_name", "owner", "airport", "notice_no", "package_price", "award_price",
-                             "discount_pct", "winner", "approval_date", "confidence", "conflict") if c in df.columns]
-        st.dataframe(df[shown or list(df.columns)], alt="Bảng các gói thầu AWOS đã thu thập từ nguồn có dẫn chứng")
+    if prices:
+        st.subheader("Đơn giá thiết bị theo hạng mục", anchor=False)
+        chart = (pd.DataFrame(prices).drop_duplicates(["category", "source_id", "price_vnd"])
+                 .groupby("category", as_index=False)["price_vnd"].median().sort_values("price_vnd"))
+        chart["triệu đồng"] = (chart.pop("price_vnd") / 1e6).round(1)
+        top = chart.iloc[-1]
+        st.echarts_chart(
+            {"dataset": {"source": chart},
+             "grid": {"left": 8, "right": 60, "top": 8, "bottom": 8, "containLabel": True},
+             "tooltip": {"trigger": "item"},
+             "xAxis": {"type": "value", "name": "triệu"},
+             "yAxis": {"type": "category"},
+             "series": [{"type": "bar", "encode": {"x": "triệu đồng", "y": "category"},
+                         "label": {"show": True, "position": "right"}}]},
+            height=60 + 30 * len(chart),
+            alt=f"Trung vị đơn giá theo hạng mục, cao nhất là {top['category']} khoảng {top['triệu đồng']:,.0f} triệu đồng")
+        st.caption("Trung vị theo hạng mục, đơn vị triệu đồng. Ít mẫu thì chỉ mang tính tham khảo; "
+                   "xem cột căn cứ trong file A1 để biết tình trạng VAT và mức tin cậy.")
+        with st.expander(f"Bảng chi tiết {len(prices)} đơn giá", icon=":material/table_chart:"):
+            st.dataframe(pd.DataFrame(prices)[["category", "item_name", "unit", "price_vnd", "year", "confidence"]],
+                         hide_index=True, alt="Danh sách đơn giá thiết bị kèm mức tin cậy",
+                         column_config={"category": "Hạng mục", "item_name": st.column_config.TextColumn(
+                             "Tên theo nguồn", width="large"), "unit": "ĐVT",
+                             "price_vnd": st.column_config.NumberColumn("Đơn giá (VNĐ)", format="localized"),
+                             "year": st.column_config.NumberColumn("Năm", format="%d"), "confidence": "Tin cậy"})
+    st.subheader(f"Gói thầu đã thu thập ({years} năm gần nhất)", anchor=False)
+    if tenders:
+        df = pd.DataFrame(tenders)
+        names = {"package_name": "Gói thầu", "owner": "Chủ đầu tư", "airport": "Sân bay", "notice_no": "Số TBMT",
+                 "package_price": "Giá gói thầu", "award_price": "Giá trúng", "discount_pct": "Giảm giá (%)",
+                 "winner": "Nhà thầu", "approval_date": "Ngày phê duyệt", "confidence": "Tin cậy"}
+        st.dataframe(df[[c for c in names if c in df.columns]], hide_index=True, placeholder="—",
+                     column_config={**names, "package_price": st.column_config.NumberColumn(names["package_price"],
+                                                                                           format="localized"),
+                                    "award_price": st.column_config.NumberColumn(names["award_price"],
+                                                                                 format="localized")},
+                     alt="Bảng các gói thầu AWOS đã thu thập từ nguồn có dẫn chứng")
     else:
-        st.info("Chưa có dữ liệu giá. Thả file KQLCNT/TBMT vào mục “File tự tải” rồi chạy Agent 1.",
-                title="Kho dữ liệu trống")
+        st.info("Chưa có gói thầu nào trong khung thời gian. Bật tự tìm web hoặc thả file KQLCNT/TBMT vào "
+                "mục “File tự tải” rồi chạy Agent 1.", title="Chưa có dữ liệu gói thầu")
 
 # ---------------- kết quả ----------------
 with tab_out:
-    st.subheader("Kết quả đã xuất")
-    outs = list_outputs(ROOT)
+    st.subheader("Kết quả đã xuất", anchor=False)
+    outs = list_outputs(ROOT)   # đọc lại: lượt chạy vừa xong phải hiện ngay
     if not outs:
         st.caption("Chưa có kết quả.")
     for d, fs in outs:
