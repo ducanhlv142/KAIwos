@@ -11,7 +11,7 @@ from kaiwos.agents.base import AgentResult, load_prompt
 from kaiwos.agents.extract import chunk_text, verify_evidence
 from kaiwos.db import Database
 from kaiwos.legal import LegalStore, Registry
-from kaiwos.llm import LLMClient
+from kaiwos.llm import LLMClient, LLMError
 from kaiwos.pricing import describe
 from kaiwos.readers import read_any
 from kaiwos.writers import Col, Meta, SheetSpec, write_docx, write_xlsx
@@ -153,8 +153,15 @@ def assess_requirements(llm: LLMClient, reqs: list[Requirement], profile: str, t
         part = reqs[i:i + batch]
         rtxt = "\n".join(f"{r.id}. [{r.category}] {r.requirement} (trích: \"{r.quote[:200]}\"; gợi ý đoạn luật: "
                          f"{', '.join(by_req.get(r.id, [])) or 'không có'})" for r in part)
-        data = llm.complete_json(_ASSESS_PROMPT.format(profile=profile[:40000], legal=_fmt_legal(table), reqs=rtxt),
-                                 system=system, max_tokens=8000)
+        try:
+            data = llm.complete_json(_ASSESS_PROMPT.format(profile=profile[:40000], legal=_fmt_legal(table), reqs=rtxt),
+                                     system=system, max_tokens=8000)
+        except LLMError as e:
+            if len(part) > 1:                       # chia nhỏ lô để chỉ mất phần hỏng, không mất cả lượt chạy
+                assess_requirements(llm, part, profile, table, by_req, system, batch=(len(part) + 1) // 2)
+            else:
+                part[0].status, part[0].note = "Cần bổ sung", f"Chưa đánh giá được (lỗi LLM: {str(e)[:120]}). "
+            continue
         by_id = {r.id: r for r in part}
         for a in (data or {}).get("assessments", []):
             r = by_id.get(a.get("id"))

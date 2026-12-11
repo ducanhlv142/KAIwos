@@ -5,6 +5,7 @@ Giao diện chỉ gọi lại Orchestrator (cùng logic với CLI), không thêm
 """
 from __future__ import annotations
 
+import os
 from datetime import date
 from pathlib import Path
 
@@ -39,13 +40,21 @@ def boq_candidates() -> list[Path]:
     return [p for p in list_inputs(ROOT, "project") + list_inputs(ROOT, "manual") if p.suffix.lower() == ".xlsx"]
 
 
+def download(label: str, path: Path, key: str) -> None:
+    """data là hàm: chỉ đọc file khi bấm. Truyền thẳng nội dung thì trình duyệt tự gọi file ngay khi nút hiện ra,
+    khiến trình quản lý tải (IDM…) bật hộp lưu cho từng file."""
+    st.download_button(label, path.read_bytes, file_name=path.name, icon=":material/download:", on_click="ignore",
+                       key=key)
+
+
 def show_result(res) -> None:
     st.success(res.summary or f"{res.agent} xong")
     for w in res.warnings:
         st.warning(w)
+    if res.output_dir:
+        st.caption(f"File đã lưu sẵn trên máy tại: `{res.output_dir}`")
     for f in res.files:
-        st.download_button(f"Tải {f.name}", f.read_bytes(), file_name=f.name, icon=":material/download:",
-                           key=f"dl_{res.agent}_{f}")
+        download(f"Tải {f.name}", f, key=f"dl_{res.agent}_{f}")
 
 
 # ---------------- thanh bên ----------------
@@ -159,6 +168,8 @@ with tab_out:
         st.caption("Chưa có kết quả.")
     for d, fs in outs:
         with st.expander(f"{d.name} ({len(fs)} file)"):
+            if hasattr(os, "startfile"):   # Windows: mở thẳng thư mục, không cần tải
+                st.button("Mở thư mục", icon=":material/folder_open:", key=f"open_{d.name}",
+                          on_click=os.startfile, args=(str(d),))
             for f in fs:
-                st.download_button(f.name, f.read_bytes(), file_name=f.name, icon=":material/download:",
-                                   key=f"out_{d.name}_{f.name}")
+                download(f.name, f, key=f"out_{d.name}_{f.name}")

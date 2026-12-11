@@ -69,7 +69,7 @@ def test_collect_caps_confidence_skips_known_and_logs_blocked(tmp_path):
 
 
 def test_bad_llm_reply_on_one_page_does_not_abort(tmp_path):
-    rep = collect_urls(Database(":memory:"), FakeClient(["không phải json", REPLY]), "T",
+    rep = collect_urls(Database(":memory:"), FakeClient(["không phải json", "vẫn hỏng", REPLY]), "T",
                        ["https://a.example.com/1", "https://a.example.com/2"], tmp_path, delay=0, client=_client())
     assert len(rep.errors) == 1 and rep.tenders == 1
 

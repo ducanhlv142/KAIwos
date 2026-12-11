@@ -75,3 +75,15 @@ def test_agent2_no_profile_no_store(tmp_path):
     ws = openpyxl.load_workbook(next(f for f in res.files if f.suffix == ".xlsx"))["Checklist"]
     hdr = next(r for r in range(1, 12) if ws.cell(r, 1).value == "#")
     assert ws.cell(hdr + 1, 5).value == "Cần bổ sung" and ws.cell(hdr + 1, 4).value == "CẦN KIỂM TRA"
+
+
+def test_json_retry_and_batch_split_keep_the_run_alive():
+    from kaiwos.agents.agent2 import Requirement, assess_requirements
+    from kaiwos.llm import FakeClient
+
+    assert FakeClient(['{"a": "x "y""}', '{"a": 1}']).complete_json("p") == {"a": 1}
+    reqs = [Requirement(i, "Năng lực", f"yc {i}", "q", None, "f") for i in (1, 2)]
+    ok = '{"assessments": [{"id": 1, "status": "Cần bổ sung", "note": "n1"}]}'
+    # lô 2 yêu cầu hỏng cả hai lần -> chia đôi: yc 1 đọc được, yc 2 vẫn hỏng
+    assess_requirements(FakeClient(["x", "x", ok, "x", "x"]), reqs, "", {}, {}, "")
+    assert reqs[0].note == "n1" and "Chưa đánh giá được" in reqs[1].note and reqs[1].status == "Cần bổ sung"
