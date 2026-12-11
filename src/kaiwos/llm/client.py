@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 
 class LLMError(RuntimeError):
@@ -23,9 +24,16 @@ class LLMClient(ABC):
         raise LLMError("Backend LLM này chưa hỗ trợ tự tìm web; đặt llm.backend = claude_cli")
 
     def complete_json(self, prompt: str, system: str = "", max_tokens: int = 4096):
-        """Gọi model và parse JSON trong câu trả lời (chấp nhận bọc ```json)."""
-        text = self.complete(prompt + "\n\nChỉ trả về JSON hợp lệ, không giải thích.", system, max_tokens)
-        return extract_json(text)
+        """Gọi model và parse JSON trong câu trả lời (chấp nhận bọc ```json). JSON hỏng thì gọi lại một lần."""
+        ask = prompt + "\n\nChỉ trả về JSON hợp lệ, không giải thích."
+        try:
+            return extract_json(self.complete(ask, system, max_tokens))
+        except LLMError as e:
+            if "parse được JSON" not in str(e):
+                raise
+        return extract_json(self.complete(
+            ask + "\nLần trước JSON không hợp lệ: nhớ viết \\\" cho mọi dấu ngoặc kép nằm trong chuỗi, "
+                  "không để câu trả lời dang dở, viết ghi chú ngắn.", system, max_tokens))
 
 
 def extract_json(text: str):
@@ -66,23 +74,36 @@ class ClaudeCLIClient(LLMClient):
                "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", ""]
         if self.model:
             cmd += ["--model", self.model]
-        if system:
-            cmd += ["--system-prompt", system]
         with tempfile.TemporaryDirectory(prefix="kaiwos_llm_") as cwd:
+            if system:
+                # KHÔNG truyền prompt nhiều dòng làm tham số: trên Windows 'claude' là file .CMD,
+                # cmd.exe cắt tham số tại dòng đầu tiên. Ghi ra file rồi đưa đường dẫn.
+                path = Path(cwd) / "system.md"
+                path.write_text(system, encoding="utf-8")
+                cmd += ["--system-prompt-file", str(path)]
             try:
                 r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
                                    timeout=timeout, cwd=cwd)
             except subprocess.TimeoutExpired as e:
                 raise LLMError(f"claude CLI quá {timeout}s chưa trả lời") from e
-        if r.returncode != 0:
-            raise LLMError(f"claude CLI lỗi ({r.returncode}): {(r.stderr or r.stdout)[:300]}")
         try:
             data = json.loads(r.stdout)
-        except json.JSONDecodeError as e:
-            raise LLMError(f"Đầu ra claude CLI không phải JSON: {r.stdout[:200]!r}") from e
-        if data.get("is_error"):
-            raise LLMError(f"claude CLI báo lỗi: {data.get('result')}")
+        except json.JSONDecodeError:
+            data = None
+        if r.returncode != 0 or (data or {}).get("is_error"):
+            raise LLMError(_cli_error(r.returncode, data, r.stderr or r.stdout))
+        if data is None:
+            raise LLMError(f"Đầu ra claude CLI không phải JSON: {r.stdout[:200]!r}")
         return data.get("result", "")
+
+
+def _cli_error(code: int, data: dict | None, raw: str) -> str:
+    """Lấy đúng câu báo lỗi (trường 'result') thay vì in khối JSON thống kê bị cắt cụt."""
+    if not data:
+        return f"claude CLI lỗi ({code}): {raw.strip()[:500]}"
+    reason = data.get("result") or "; ".join(map(str, data.get("errors") or [])) or data.get("subtype") or "không rõ"
+    status = f", HTTP {data['api_error_status']}" if data.get("api_error_status") else ""
+    return f"claude CLI báo lỗi ({code}{status}): {str(reason)[:500]}"
 
 
 class AnthropicAPIClient(LLMClient):

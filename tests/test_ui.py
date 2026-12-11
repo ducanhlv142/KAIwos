@@ -55,3 +55,17 @@ def test_app_run_without_boq_agent3_shows_info():
     at.run()
     assert not at.exception
     assert any("bảng kê" in i.body.lower() for i in at.info)
+
+
+def test_download_buttons_do_not_prefetch_files(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    import kaiwos.ui_helpers
+
+    f = tmp_path / "a.xlsx"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(kaiwos.ui_helpers, "list_outputs", lambda root: [(tmp_path, [f])])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    buttons = at.get("download_button")
+    assert not at.exception and buttons
+    assert all(b.proto.deferred_file_id and not b.proto.url for b in buttons)
