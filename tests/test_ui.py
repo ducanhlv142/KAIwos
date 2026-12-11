@@ -69,3 +69,28 @@ def test_download_buttons_do_not_prefetch_files(tmp_path, monkeypatch):
     buttons = at.get("download_button")
     assert not at.exception and buttons
     assert all(b.proto.deferred_file_id and not b.proto.url for b in buttons)
+
+
+def test_hero_escapes_project_and_shows_airports_only_when_known():
+    from kaiwos.ui_theme import hero_html
+
+    assert "VVDN" in hero_html("awos-04") and "VVDN" not in hero_html("Dự án khác")
+    assert "<script>" not in hero_html("<script>alert(1)</script>")
+
+
+def test_last_runs_takes_newest_per_agent():
+    from kaiwos.ui_theme import agent_cards_html, last_runs
+
+    runs = last_runs(["2026-12-09_1425_agent1", "2026-12-11_0912_agent1", "2026-12-09_review"])
+    assert runs == {"agent1": "11/12 09:12"}
+    assert agent_cards_html("all", runs).count("kw-card on") == 3
+
+
+def test_scene_is_valid_svg_image():
+    from xml.dom.minidom import parseString
+
+    from kaiwos.ui_theme import _scene, hero_html
+
+    doc = parseString(_scene().strip())
+    assert doc.documentElement.tagName == "svg" and "@keyframes kw-sway" in _scene()
+    assert "data:image/svg+xml;base64," in hero_html("AWOS-04")
