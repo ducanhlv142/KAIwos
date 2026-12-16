@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from kaiwos.ui_helpers import list_inputs, list_outputs, parse_budget, safe_name, save_upload
+from kaiwos.ui_helpers import list_inputs, parse_budget, safe_name, save_upload
 
 APP = str(Path(__file__).resolve().parents[1] / "src" / "kaiwos" / "app.py")
 
@@ -33,13 +33,6 @@ def test_parse_budget():
             parse_budget(bad)
 
 
-def test_list_outputs_newest_first(tmp_path):
-    for n in ("2026-01-01_0900_a1", "2026-02-01_0900_a2"):
-        (tmp_path / "output" / n).mkdir(parents=True)
-        (tmp_path / "output" / n / "f.xlsx").write_bytes(b"")
-    assert [d.name for d, _ in list_outputs(tmp_path)][0].startswith("2026-02")
-
-
 def test_app_renders_without_exception():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(APP, default_timeout=30).run()
@@ -60,11 +53,11 @@ def test_app_run_without_boq_agent3_shows_info():
 def test_download_buttons_do_not_prefetch_files(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    import kaiwos.ui_helpers
+    import kaiwos.storage
 
     f = tmp_path / "a.xlsx"
     f.write_bytes(b"x")
-    monkeypatch.setattr(kaiwos.ui_helpers, "list_outputs", lambda root: [(tmp_path, [f])])
+    monkeypatch.setattr(kaiwos.storage, "list_runs", lambda paths, project=None: [(tmp_path, [f])])
     at = AppTest.from_file(APP, default_timeout=30).run()
     buttons = at.get("download_button")
     assert not at.exception and buttons

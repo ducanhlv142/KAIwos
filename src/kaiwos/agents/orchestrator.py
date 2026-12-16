@@ -29,8 +29,15 @@ class Orchestrator:
     def __init__(self, db: Database, llm: LLMClient | None, settings: dict, store: LegalStore | None = None,
                  registry: Registry | None = None):
         self.db, self.llm, self.settings, self.store, self.registry = db, llm, settings, store, registry or Registry()
+        if llm is not None:
+            llm.on_usage = db.add_llm_usage
+
+    def _tag(self, step: str, project: str) -> None:
+        if self.llm is not None:
+            self.llm.step, self.llm.project = step, project
 
     def run_agent1(self, project: str, **kw) -> AgentResult:
+        self._tag("agent1", project)
         return Agent1(self.db, self.llm, self.settings).run(project, **kw)
 
     def run_agent2(self, project: str, *, project_dir: str | Path, company_dir: str | Path,
@@ -40,6 +47,7 @@ class Orchestrator:
             raise FileNotFoundError(f"Không có tài liệu dự án trong {project_dir}")
         company = [f for f in sorted(Path(company_dir).glob("*")) if f.suffix.lower() in TEXT_EXT | {".xlsx"}] \
             if Path(company_dir).exists() else []
+        self._tag("agent2", project)
         anoms = check_boq(read_any(boq_path)).anomalies if boq_path else []
         return Agent2(self.db, self.llm, self.settings, self.store, self.registry).run(
             project, project_files=files, company_files=company, boq_anomalies=anoms, output_root=output_root)
@@ -53,6 +61,7 @@ class Orchestrator:
                 raise ValueError("Agent 3 cần bảng kê khối lượng (--boq) hoặc kết quả Agent 1")
             years = self.settings.get("search", {}).get("lookback_years", 3)
             tables = build_tables(self.db, project, read_boq_rows(boq_path), years, date.today())
+        self._tag("agent3", project)
         return Agent3(self.llm, self.settings).run(project, tables=tables, a2_data=a2_data, budget=budget,
                                                    output_root=output_root)
 

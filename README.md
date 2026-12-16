@@ -34,6 +34,8 @@ copy .env.example .env
 
 Lần đầu dùng kho văn bản pháp luật, mô hình embedding đa ngôn ngữ được tải vào `data/models`.
 
+Sau mỗi lệnh, KAIwos in số token đã dùng. Dự án đọc tài liệu dài nên **tốn nhiều token**.
+
 ## Sử dụng
 
 ### Giao diện web
@@ -54,7 +56,18 @@ kaiwos run agent3 --project AWOS-04 --boq "Bang_ke.xlsx" --budget 12500000000
 kaiwos run all    --project AWOS-04 --boq "Bang_ke.xlsx"      # lần lượt cả ba
 ```
 
-Kết quả nằm trong `output/YYYY-MM-DD_HHMM_<agent>/`.
+Kết quả nằm trong `output/<dự án>/YYYY-MM-DD_HHMM_<agent>/`. Các lượt chạy cũ ở `output/` vẫn hiện trong tab **Kết quả**.
+
+### Dữ liệu lưu ở đâu
+
+Mọi dữ liệu hệ thống lưu nằm trong `output/` (đổi bằng `paths.output` trong `config/settings.yaml`):
+
+| Thư mục | Nội dung |
+|---|---|
+| `output/_he_thong/` | CSDL `kaiwos.db`, bản gốc trang web (`raw/`), kho tìm kiếm văn bản (`vectorstore/`), bản sao lưu (`sao_luu/`) |
+| `output/<dự án>/` | Kết quả của từng dự án |
+
+Sao lưu hoặc chuyển máy: chép cả `output/` và `input/`. Nếu máy còn thư mục `data/` kiểu cũ, lần chạy đầu KAIwos **sao chép** CSDL và bản gốc sang `output/_he_thong/`, kiểm tra số bản ghi, và giữ nguyên thư mục cũ. Khi cấu trúc CSDL thay đổi, KAIwos tự sao lưu trước khi nâng cấp.
 
 ### Thư mục đầu vào
 

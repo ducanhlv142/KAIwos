@@ -11,22 +11,40 @@ run_app = typer.Typer(help="Chạy agent")
 app.add_typer(run_app, name="run")
 
 
-def _root() -> Path:
-    from kaiwos.config import ROOT
-    return ROOT
+_clients: list = []          # để in tổng token khi lệnh kết thúc (kể cả khi lỗi)
+
+
+def _paths():
+    from kaiwos.config import get_paths
+    return get_paths()
+
+
+def _database():
+    from kaiwos.storage import open_database
+    db = open_database(_paths())
+    for note in db.notes:
+        typer.echo(note)
+    return db
 
 
 def _orchestrator(llm: bool = True):
     from kaiwos.agents.orchestrator import Orchestrator
     from kaiwos.config import settings
-    from kaiwos.db import Database
     from kaiwos.legal import LegalStore
     from kaiwos.llm import make_client
 
     cfg = settings()
-    db = Database(_root() / cfg.get("paths", {}).get("db", "data/kaiwos.db"))
-    store = LegalStore(_root() / "data" / "vectorstore") if llm else None
-    return Orchestrator(db, make_client(cfg) if llm else None, cfg, store), db
+    db = _database()          # trước LegalStore: lần đầu còn phải chuyển dữ liệu cũ
+    store = LegalStore(_paths().vectorstore) if llm else None
+    client = make_client(cfg) if llm else None
+    if client is not None:
+        _clients.append(client)
+    return Orchestrator(db, client, cfg, store), db
+
+
+def _print_usage() -> None:
+    while _clients:
+        typer.echo(_clients.pop().usage_summary())
 
 
 def _report(res) -> None:
@@ -38,8 +56,9 @@ def _report(res) -> None:
 
 
 @app.callback()
-def main() -> None:
+def main(ctx: typer.Context) -> None:
     """KAIwos CLI."""
+    ctx.call_on_close(_print_usage)
 
 
 @app.command()
@@ -63,8 +82,8 @@ def run_agent1(
         typer.echo("--search/--url cần LLM, không dùng cùng --no-llm")
         raise typer.Exit(1)
     orch, _ = _orchestrator(llm=not no_llm)
-    res = orch.run_agent1(project, boq_path=boq, manual_dir=manual, output_root=_root() / "output",
-                          as_of=date.today(), ingest=not no_llm, search=search, urls=url, raw_dir=_root() / "data/raw")
+    res = orch.run_agent1(project, boq_path=boq, manual_dir=manual, output_root=_paths().project(project),
+                          as_of=date.today(), ingest=not no_llm, search=search, urls=url, raw_dir=_paths().raw)
     _report(res)
 
 
@@ -79,7 +98,7 @@ def run_agent2(
     orch, _ = _orchestrator()
     try:
         res = orch.run_agent2(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
-                              output_root=_root() / "output")
+                              output_root=_paths().project(project))
     except FileNotFoundError as e:
         typer.echo(str(e))
         raise typer.Exit(1)
@@ -95,7 +114,7 @@ def run_agent3(
     """Agent 3 – bản chào đa phương án (tiết kiệm / cân bằng / kỹ thuật cao) từ dữ liệu Agent 1 trong DB."""
     orch, _ = _orchestrator()
     try:
-        res = orch.run_agent3(project, boq_path=boq, budget=budget, output_root=_root() / "output")
+        res = orch.run_agent3(project, boq_path=boq, budget=budget, output_root=_paths().project(project))
     except ValueError as e:
         typer.echo(str(e))
         raise typer.Exit(1)
@@ -115,7 +134,8 @@ def run_all(
     """Chạy lần lượt Agent 1, Agent 2, Agent 3 (Agent 3 cần --boq)."""
     orch, _ = _orchestrator()
     results, errors = orch.run_all(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
-                                   manual_dir=manual, budget=budget, output_root=_root() / "output", search=search)
+                                   manual_dir=manual, budget=budget, output_root=_paths().project(project),
+                                   search=search)
     for r in results:
         typer.echo(f"== {r.agent}")
         _report(r)
@@ -135,7 +155,9 @@ def review(date_: str = typer.Option(None, "--date", help="YYYY-MM-DD (mặc đ�
     day = date.fromisoformat(date_) if date_ else date.today()
     _, db = _orchestrator(llm=False)
     versions = {a: load_prompt(f)[1] for a, f in (("agent1", "agent1_gia_hop_dong"), ("agent2", "agent2_chien_luoc"))}
-    out = build_review(db, day, project, _root() / "output", prompt_versions=versions)
+    paths = _paths()
+    out_dir = paths.project(project) / f"{day.isoformat()}_review" if project else None
+    out = build_review(db, day, project, paths.output, out_dir=out_dir, prompt_versions=versions)
     typer.echo(f"-> {out}")
 
 
@@ -171,13 +193,14 @@ def prompt_update(agent: str = typer.Argument(..., help="agent1 | agent2 | agent
     if p is None:
         typer.echo("Không có phản hồi chưa áp dụng cho agent này.")
         return
+    orch.llm.step = "prompt_update"
     typer.echo(p.diff or "(không có thay đổi)")
     typer.echo(f"Phiên bản: {p.old_version} -> {p.new_version}")
     if not p.changed or not typer.confirm("Duyệt và ghi prompt mới?"):
         typer.echo("Không ghi gì.")
         return
     apply(db, p, approver)
-    cases = load_cases(_root() / "data" / "golden")
+    cases = load_cases(_paths().golden)
     if cases:
         from kaiwos.agents.base import load_prompt
         name = {"agent1": "agent1_gia_hop_dong", "agent2": "agent2_chien_luoc"}.get(agent)
@@ -205,8 +228,9 @@ def golden_add(name: str, input_file: Path = typer.Option(..., "--input"), expec
     from kaiwos.readers import read_any
     from kaiwos.review import save_case
 
+    _database().close()
     text = read_any(input_file).text
-    p = save_case(_root() / "data" / "golden", name, "agent1", text, json.loads(expected.read_text(encoding="utf-8")))
+    p = save_case(_paths().golden, name, "agent1", text, json.loads(expected.read_text(encoding="utf-8")))
     typer.echo(f"-> {p}")
 
 
@@ -217,7 +241,8 @@ def golden_run() -> None:
     from kaiwos.review import load_cases, run_golden
 
     orch, _ = _orchestrator()
-    cases = load_cases(_root() / "data" / "golden")
+    orch.llm.step = "golden"
+    cases = load_cases(_paths().golden)
     if not cases:
         typer.echo("Chưa có ca chuẩn nào (kaiwos golden add).")
         return
@@ -235,10 +260,10 @@ app.add_typer(legal_app, name="legal")
 @legal_app.command("ingest")
 def legal_ingest(folder: Path = typer.Option(Path("input/legal"), help="Thư mục văn bản pháp luật")) -> None:
     """Nạp văn bản trong input/legal vào kho (tách theo Điều/Khoản, embedding đa ngôn ngữ)."""
-    from kaiwos.config import ROOT
     from kaiwos.legal import LegalStore, Registry, ingest_legal
 
-    rep = ingest_legal(LegalStore(ROOT / "data" / "vectorstore"), Registry(), folder)
+    _database().close()
+    rep = ingest_legal(LegalStore(_paths().vectorstore), Registry(), folder)
     for x in rep.ingested:
         typer.echo(f"Đã nạp {x}")
     for x in rep.unknown_no:
