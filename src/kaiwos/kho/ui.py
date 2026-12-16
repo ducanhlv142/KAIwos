@@ -53,9 +53,52 @@ def _download(path: Path) -> None:
                        on_click="ignore", key=f"kho_{path.name}")
 
 
+def _match(db, out: Path, project: str) -> None:
+    from kaiwos.match import report as mr
+    from kaiwos.match import requirements as rq
+
+    with st.expander("Đọc BCNCKT / HSMT", icon=":material/description:"):
+        files = sorted(f for f in (ROOT / "input" / "project").glob("*") if f.suffix.lower() in {".pdf", ".docx", ".txt", ".md"})
+        pick = st.selectbox("File trong input/project", files, index=None, format_func=lambda f: f.name, key="req_file")
+        hsmt = st.checkbox("Đây là HSMT", key="req_hsmt")
+        if st.button("Trích yêu cầu (gọi Claude)", icon=":material/play_arrow:", disabled=pick is None):
+            from kaiwos.llm import make_client
+
+            llm = make_client(settings())
+            llm.step, llm.project, llm.on_usage = "match_read", project, db.add_llm_usage
+            with st.spinner("Claude đang đọc… tài liệu dài có thể mất vài chục phút"):
+                rep = rq.read(db, llm, project, pick, role="HSMT" if hsmt else "BCNCKT", max_chunks=40)
+            st.success(f"Thêm {rep.added} yêu cầu. {llm.usage_summary()}")
+            for x in [rep.pending, *rep.errors]:
+                if x:
+                    st.warning(x)
+        waiting = [d for d in rq.docs(db, project) if d["role"] == "HSMT" and not d["confirmed"] and d["done"]]
+        for d in waiting:
+            if st.button(f"Xác nhận {d['title']} là HSMT chính thức", icon=":material/verified:", key=f"cf_{d['id']}"):
+                rq.confirm(db, project, d["title"])
+                st.rerun()
+
+    doc, reqs, rows = mr.matrix(db, project)
+    if doc is None:
+        st.info("Chưa đọc BCNCKT/HSMT nào.", icon=":material/info:")
+        return
+    st.warning(mr.banner(doc), icon=":material/gavel:")
+    st.caption(f"{len(reqs)} yêu cầu từ {doc['title']}" + ("" if doc["done"] else " · CHƯA đọc hết"))
+    if rows:
+        st.dataframe(pd.DataFrame([{"Mã": r["code"], "Kết quả": r["result_vi"], "Loại thiết bị": r["device_type"],
+                                    "Yêu cầu": r["requirement"], "Model": r["model"], "Lý do": r["reason"]}
+                                   for r in rows]), hide_index=True, placeholder="—", alt="Ma trận đáp ứng kỹ thuật")
+    if st.button("Lập file Ma_tran_dap_ung_ky_thuat.xlsx", icon=":material/table_view:"):
+        for f in mr.write_all(out, db, project):
+            _download(f)
+
+
 def render(db, paths, project: str) -> None:
-    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn"], default="Thiết bị", key="kho_kind")
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu"], default="Thiết bị", key="kho_kind")
     out = paths.project(project) / "B1_du_lieu"
+    if kind == "Đối chiếu":
+        _match(db, out, project)
+        return
     if kind == "Tiêu chuẩn":
         st.caption("Nạp file ở tab Dữ liệu đầu vào (loại “Tiêu chuẩn”). Phiên bản chỉ được coi là đã xác nhận khi "
                    "người có thẩm quyền chạy `kaiwos standards confirm`.")

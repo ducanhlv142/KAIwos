@@ -39,10 +39,17 @@ def squash(s: str) -> str:
 def page_texts(doc) -> list[tuple[int, str]]:
     """[(số trang, chữ kèm các bảng của trang)] – bảng thông số trong datasheet hay nằm ngoài dòng chữ."""
     tables: dict[int, list[str]] = {}
+    loose: list[str] = []
     for t in doc.tables:
+        text = "\n".join(" | ".join(r) for r in t.rows)
         if t.page:
-            tables.setdefault(t.page, []).append("\n".join(" | ".join(r) for r in t.rows))
-    return [(p.number, "\n".join([p.text, *tables.get(p.number, [])])) for p in doc.pages]
+            tables.setdefault(t.page, []).append(text)
+        elif not t.sheet:          # bảng Excel đã nằm sẵn trong chữ của trang
+            loose.append(text)
+    out = [(p.number, "\n".join([p.text, *tables.get(p.number, [])])) for p in doc.pages]
+    if loose and out:
+        out[-1] = (out[-1][0], "\n".join([out[-1][1], *loose]))
+    return out
 
 
 def chunks(pages: list[tuple[int, str]], size: int = CHUNK_CHARS) -> list[list[tuple[int, str]]]:
