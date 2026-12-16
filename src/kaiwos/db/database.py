@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import statistics
 from contextlib import contextmanager
@@ -9,6 +10,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from kaiwos.db import migrate
+from kaiwos.pricing import records
 
 CONFIDENCE = ("Cao", "Trung bình", "Thấp")
 _SCHEMA = Path(__file__).with_name("schema.sql")
@@ -52,9 +54,10 @@ class Database:
         if not fresh and migrate.version_of(self.conn) > migrate.latest():
             self.conn.close()
             raise migrate.UpgradeError("CSDL được tạo bởi bản KAIwos mới hơn: hãy cập nhật mã nguồn.")
-        self.conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
-        self.conn.execute("INSERT OR IGNORE INTO schema_info VALUES ('version', '1')")
-        self.conn.commit()
+        if fresh:          # schema.sql là phiên bản 1; thay đổi sau đó nằm trong migrate.MIGRATIONS
+            self.conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
+            self.conn.execute("INSERT OR IGNORE INTO schema_info VALUES ('version', '1')")
+            self.conn.commit()
         try:
             migrate.upgrade(self.conn, backup_dir=None if fresh else Path(backup_dir or self.path.parent / "sao_luu"))
         except BaseException:
@@ -176,29 +179,53 @@ class Database:
         return out
 
     # ---------- đơn giá hạng mục ----------
-    def add_unit_price(self, project: str, source_id: int, *, category: str, item_name: str, unit: str,
-                       price_vnd: float, evidence: str, confidence: str, vat_included: int | None = None,
-                       year: int | None = None, tender_id: int | None = None, notes: str | None = None) -> int:
-        if confidence not in CONFIDENCE:
+    _PRICE_COLS = ("category", "item_name", "unit", "price_orig", "currency", "vat_included", "vat_rate", "year",
+                   "price_date", "price_kind", "quantity", "vendor", "model", "part_number", "version",
+                   "scope_level", "includes", "delivery_terms", "location", "tender_id", "evidence", "confidence",
+                   "notes", "extract_version")
+
+    def add_price(self, project: str, source_id: int, **f) -> int:
+        """Thêm một mức giá theo tiền gốc. Bắt buộc có giá, bằng chứng, mức tin cậy; trường khác được để trống."""
+        unknown = set(f) - set(self._PRICE_COLS)
+        if unknown:
+            raise ValueError(f"Trường không hợp lệ: {sorted(unknown)}")
+        if f.get("confidence") not in CONFIDENCE:
             raise ValueError(f"confidence phải thuộc {CONFIDENCE}")
-        if not evidence:
+        if not f.get("evidence"):
             raise ValueError("Thiếu bằng chứng")
+        if not f.get("item_name") or not f.get("price_orig"):
+            raise ValueError("Thiếu tên hạng mục hoặc giá")
+        f.setdefault("category", "khác")
+        f["unit"] = f.get("unit") or ""
+        f.setdefault("extract_version", records.EXTRACT_VERSION)
+        if isinstance(f.get("includes"), dict):
+            f["includes"] = json.dumps(f["includes"])
+        if f.get("tender_id") is None:          # nguồn chỉ có đúng một gói thì đơn giá thuộc gói đó
+            ids = [r[0] for r in self.conn.execute("SELECT id FROM tenders WHERE source_id=? AND project=?",
+                                                    (source_id, project))]
+            f["tender_id"] = ids[0] if len(ids) == 1 else None
+        vnd = f["price_orig"] if f.get("currency") == "VND" else None
+        cols = ["project", "source_id", "created_at", "price_vnd", *f]
         with self._tx() as c:
-            return c.execute(
-                "INSERT INTO unit_prices(project,category,item_name,unit,price_vnd,vat_included,year,tender_id,"
-                "source_id,evidence,confidence,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (project, category, item_name, unit, price_vnd, vat_included, year, tender_id,
-                 source_id, evidence, confidence, notes, _now())).lastrowid
+            return c.execute(f"INSERT INTO unit_prices({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                             [project, source_id, _now(), vnd, *f.values()]).lastrowid
+
+    def add_unit_price(self, project: str, source_id: int, *, price_vnd: float, **f) -> int:
+        """Lối tắt khi người gọi biết chắc giá là VNĐ."""
+        return self.add_price(project, source_id, price_orig=price_vnd, currency="VND", **f)
+
+    def unit_prices(self, project: str) -> list[dict]:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT u.*, s.url AS source_url, s.file_path AS source_file, s.accessed_at FROM unit_prices u "
+            "JOIN sources s ON s.id=u.source_id WHERE u.project=? ORDER BY u.id", (project,))]
 
     def price_stats(self, category: str, project: str | None = None) -> dict | None:
-        """min / trung vị / max / số mẫu cho một hạng mục (Bảng B)."""
-        q, a = "SELECT price_vnd FROM unit_prices WHERE category=?", [category]
+        """min / trung vị / max / số mẫu thô của các giá VNĐ trong một nhóm (không lọc phạm vi)."""
+        q, a = "SELECT price_vnd FROM unit_prices WHERE category=? AND price_vnd IS NOT NULL", [category]
         if project:
             q += " AND project=?"; a.append(project)
         v = [r[0] for r in self.conn.execute(q, a)]
-        if not v:
-            return None
-        return {"min": min(v), "median": statistics.median(v), "max": max(v), "n": len(v)}
+        return {"min": min(v), "median": statistics.median(v), "max": max(v), "n": len(v)} if v else None
 
     # ---------- phiên ----------
     def start_session(self, project: str, agent: str, prompt_version: str | None = None) -> int:

@@ -80,6 +80,21 @@ Sao lưu hoặc chuyển máy: chép cả `output/` và `input/`. Nếu máy cò
 
 Các thư mục `input/`, `output/`, `data/` và `.env` **không được đưa lên Git** (đã có trong `.gitignore`).
 
+### Dữ liệu giá
+
+Một mức giá chỉ được đưa vào thống kê và đề xuất khi đủ: hãng hoặc model, phạm vi (cảm biến lẻ, bộ, trạm, hệ thống), có hay không gồm phụ kiện và lắp đặt, VAT, loại tiền, thời điểm, và trích dẫn khớp tài liệu. Thiếu thì ghi "Tham khảo" kèm câu hỏi trong `output/<dự án>/B1_du_lieu/Chi_tiet_gia.xlsx`. Chỉ gộp các giá cùng thiết bị, cùng phạm vi, cùng đơn vị, cùng cơ sở VAT.
+
+```powershell
+kaiwos price report                  # xuất Chi_tiet_gia.xlsx từ dữ liệu đang có
+kaiwos price reextract               # bóc lại đơn giá cũ từ bản gốc (gọi Claude, tốn token)
+kaiwos price research                # tìm thêm trên web cho giá có nguồn công khai (không gửi giá, tên dự án)
+kaiwos price rate show               # tỷ giá đang dùng
+kaiwos price rate set USD 26000 --note "theo HSMT"
+kaiwos price rate auto USD           # quay về tỷ giá Vietcombank
+```
+
+Giá ngoại tệ được quy đổi theo tỷ giá bán ra của Vietcombank tại thời điểm chạy; sửa tay được (lệnh trên hoặc tab **Dữ liệu giá**) và bản sửa tay được giữ.
+
 ### Văn bản pháp luật
 
 ```powershell

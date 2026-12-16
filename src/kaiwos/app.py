@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from kaiwos.config import ROOT, get_paths, settings
+from kaiwos.pricing import fx, records
 from kaiwos.storage import list_runs, open_database
 from kaiwos.ui_theme import agent_cards_html, hero_html, last_runs, loading_html
 from kaiwos.ui_helpers import INPUT_GROUPS, list_inputs, parse_budget, save_upload
@@ -73,7 +74,7 @@ st.html(hero_html(project))
 db = get_db()
 years = settings().get("search", {}).get("lookback_years", 3)
 tenders = db.tenders(project or None, years=years, as_of=date.today())
-prices = [dict(r) for r in db.conn.execute("SELECT * FROM unit_prices WHERE project=?", (project,))]
+prices = records.evaluate(db.unit_prices(project), fx.rates(db))
 for note in db.notes:
     st.toast(note)
 outs = list_runs(get_paths(), project)
@@ -81,7 +82,7 @@ outs = list_runs(get_paths(), project)
 with st.container(horizontal=True):
     st.metric("Gói thầu đã thu thập", len(tenders), border=True,
               help=f"Trong {years} năm gần nhất. {sum(1 for t in tenders if t.get('award_price'))} gói có giá trúng thầu.")
-    st.metric("Đơn giá hạng mục", len(prices), border=True, help="Mỗi đơn giá đều có nguồn và trích dẫn")
+    st.metric("Đơn giá hạng mục", len(prices), border=True, help=f"{sum(p['status'] == 'DUNG_DUOC' for p in prices)} giá đủ thông tin để đưa vào thống kê")
     st.metric("Tài liệu đầu vào", sum(len(list_inputs(ROOT, g)) for g in INPUT_GROUPS.values()), border=True)
     st.metric("Bộ kết quả đã xuất", len(outs), border=True)
 
@@ -175,31 +176,59 @@ with tab_run:
 
 # ---------------- dữ liệu giá ----------------
 with tab_data:
+    usable = [p for p in prices if p["status"] == "DUNG_DUOC"]
     if prices:
-        st.subheader("Đơn giá thiết bị theo hạng mục", anchor=False)
-        chart = (pd.DataFrame(prices).drop_duplicates(["category", "source_id", "price_vnd"])
-                 .groupby("category", as_index=False)["price_vnd"].median().sort_values("price_vnd"))
-        chart["triệu đồng"] = (chart.pop("price_vnd") / 1e6).round(1)
-        top = chart.iloc[-1]
-        st.echarts_chart(
-            {"dataset": {"source": chart},
-             "grid": {"left": 8, "right": 60, "top": 8, "bottom": 8, "containLabel": True},
-             "tooltip": {"trigger": "item"},
-             "xAxis": {"type": "value", "name": "triệu"},
-             "yAxis": {"type": "category"},
-             "series": [{"type": "bar", "encode": {"x": "triệu đồng", "y": "category"},
-                         "label": {"show": True, "position": "right"}}]},
-            height=60 + 30 * len(chart),
-            alt=f"Trung vị đơn giá theo hạng mục, cao nhất là {top['category']} khoảng {top['triệu đồng']:,.0f} triệu đồng")
-        st.caption("Trung vị theo hạng mục, đơn vị triệu đồng. Ít mẫu thì chỉ mang tính tham khảo; "
-                   "xem cột căn cứ trong file A1 để biết tình trạng VAT và mức tin cậy.")
-        with st.expander(f"Bảng chi tiết {len(prices)} đơn giá", icon=":material/table_chart:"):
-            st.dataframe(pd.DataFrame(prices)[["category", "item_name", "unit", "price_vnd", "year", "confidence"]],
-                         hide_index=True, alt="Danh sách đơn giá thiết bị kèm mức tin cậy",
-                         column_config={"category": "Hạng mục", "item_name": st.column_config.TextColumn(
-                             "Tên theo nguồn", width="large"), "unit": "ĐVT",
-                             "price_vnd": st.column_config.NumberColumn("Đơn giá (VNĐ)", format="localized"),
-                             "year": st.column_config.NumberColumn("Năm", format="%d"), "confidence": "Tin cậy"})
+        st.subheader("Đơn giá thiết bị", anchor=False)
+        if usable:
+            frame = pd.DataFrame({"nhóm": [f"{p['item_name'][:40]} · {records.SCOPE_LEVELS[p['scope_level']]}, {p['vat_basis']}"
+                                           for p in usable], "gia": [p["compare_price"] for p in usable]})
+            chart = frame.groupby("nhóm", as_index=False)["gia"].median().sort_values("gia")
+            chart["triệu đồng"] = (chart.pop("gia") / 1e6).round(1)
+            st.echarts_chart(
+                {"dataset": {"source": chart},
+                 "grid": {"left": 8, "right": 60, "top": 8, "bottom": 8, "containLabel": True},
+                 "tooltip": {"trigger": "item"}, "xAxis": {"type": "value", "name": "triệu"}, "yAxis": {"type": "category"},
+                 "series": [{"type": "bar", "encode": {"x": "triệu đồng", "y": "nhóm"},
+                             "label": {"show": True, "position": "right"}}]},
+                height=60 + 30 * len(chart),
+                alt=f"Trung vị đơn giá theo nhóm tương đương, {len(chart)} nhóm")
+            st.caption("Trung vị theo nhóm cùng thiết bị, cùng phạm vi, cùng cơ sở VAT; đơn vị triệu đồng.")
+        else:
+            st.info("Chưa có giá nào đủ thông tin để thống kê. Xem file Chi_tiet_gia.xlsx để biết còn thiếu gì; "
+                    "dữ liệu cũ cần chạy `kaiwos price reextract`.", title="Chưa vẽ được mặt bằng giá")
+        with st.expander(f"Bảng chi tiết {len(prices)} mức giá", icon=":material/table_chart:"):
+            table = pd.DataFrame([{"Trạng thái": records.STATUS_VI[p["status"]], "Tên theo nguồn": p["item_name"],
+                                   "Hãng": p["vendor"], "Giá gốc": p["price_orig"], "Tiền tệ": p["currency"],
+                                   "Quy đổi (VNĐ)": p["price_vnd"], "Còn thiếu": " ".join(q for _, q in p["missing"])}
+                                  for p in prices])
+            st.dataframe(table, hide_index=True, placeholder="—", alt="Danh sách mức giá và thông tin còn thiếu",
+                         column_config={"Giá gốc": st.column_config.NumberColumn(format="localized"),
+                                        "Quy đổi (VNĐ)": st.column_config.NumberColumn(format="localized")})
+
+    with st.expander("Tỷ giá", icon=":material/currency_exchange:"):
+        for r in fx.rates(db).values():
+            st.markdown(f"**{r['currency']}** = {r['rate']:,.2f} VNĐ · ngày {r['rate_date']} · {r['source']}"
+                        + (" · *sửa tay*" if r["manual"] else ""))
+        with st.form("rate", clear_on_submit=True):
+            c1, c2, c3 = st.columns([1, 2, 3])
+            code = c1.selectbox("Loại tiền", ["USD", "EUR", "JPY", "GBP"])
+            value = c2.number_input("Tỷ giá (VNĐ)", min_value=0.0, step=10.0)
+            note = c3.text_input("Căn cứ", placeholder="ví dụ: theo HSMT")
+            left, right = st.columns(2)
+            save = left.form_submit_button("Lưu tỷ giá sửa tay", icon=":material/save:")
+            auto = right.form_submit_button("Dùng lại tỷ giá Vietcombank", icon=":material/refresh:")
+        if save:
+            if value > 0:
+                fx.set_rate(db, code, value, note or "người dùng nhập")
+                st.rerun()
+            st.error("Tỷ giá phải lớn hơn 0.")
+        if auto:
+            fx.clear_manual(db, code)
+            for w in fx.refresh(db, {code}):
+                st.warning(w)
+            st.rerun()
+        st.caption("Mặc định lấy giá bán ra của Vietcombank tại thời điểm chạy agent.")
+
     st.subheader(f"Gói thầu đã thu thập ({years} năm gần nhất)", anchor=False)
     if tenders:
         df = pd.DataFrame(tenders)
