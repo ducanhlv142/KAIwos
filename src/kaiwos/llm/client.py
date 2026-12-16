@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import warnings
 from abc import ABC, abstractmethod
 from pathlib import Path
 
@@ -18,6 +19,38 @@ class LLMError(RuntimeError):
 class LLMClient(ABC):
     @abstractmethod
     def complete(self, prompt: str, system: str = "", max_tokens: int = 4096) -> str: ...
+
+    step: str | None = None          # agent/lệnh đang chạy, để biết bước nào tốn token
+    project: str | None = None
+    on_usage = None                  # hàm nhận một bản ghi usage (VD ghi vào CSDL)
+
+    def _record(self, tokens: dict | None, *, backend: str, model: str | None, cost: float | None = None) -> None:
+        """tokens theo tên trường của Anthropic; None = backend không trả về."""
+        t = tokens or {}
+        u = {"step": self.step, "project": self.project, "backend": backend, "model": model, "cost_usd": cost,
+             "input_tokens": t.get("input_tokens"), "output_tokens": t.get("output_tokens"),
+             "cache_read_tokens": t.get("cache_read_input_tokens"),
+             "cache_write_tokens": t.get("cache_creation_input_tokens")}
+        self.__dict__.setdefault("usage", []).append(u)
+        if self.on_usage:
+            try:
+                self.on_usage(u)
+            except Exception as e:  # noqa: BLE001 - không ghi được số đo thì vẫn giữ câu trả lời đã tốn tiền
+                warnings.warn(f"Không ghi được số token: {e}")
+
+    def usage_summary(self) -> str:
+        calls = self.__dict__.get("usage", [])
+        if not calls:
+            return "LLM: không gọi lần nào."
+        known = [c for c in calls if c["input_tokens"] is not None and c["output_tokens"] is not None]
+        n = lambda k: f"{sum(c[k] or 0 for c in known):,}".replace(",", ".")
+        text = f"LLM: {len(calls)} lần gọi"
+        if known:
+            text += (f"; token vào {n('input_tokens')}, đọc cache {n('cache_read_tokens')}, "
+                     f"ghi cache {n('cache_write_tokens')}, ra {n('output_tokens')}")
+        if len(known) < len(calls):
+            text += f"; {len(calls) - len(known)} lần không rõ số token"
+        return text
 
     def research(self, prompt: str, system: str = "") -> str:
         """Gọi model kèm công cụ tìm/đọc web (chỉ đọc). Backend không hỗ trợ thì báo lỗi rõ."""
@@ -85,11 +118,14 @@ class ClaudeCLIClient(LLMClient):
                 r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
                                    timeout=timeout, cwd=cwd)
             except subprocess.TimeoutExpired as e:
+                self._record(None, backend="claude_cli", model=self.model)
                 raise LLMError(f"claude CLI quá {timeout}s chưa trả lời") from e
         try:
             data = json.loads(r.stdout)
         except json.JSONDecodeError:
             data = None
+        self._record((data or {}).get("usage"), backend="claude_cli", model=self.model,
+                     cost=(data or {}).get("total_cost_usd"))          # lượt lỗi cũng có thể đã tốn token
         if r.returncode != 0 or (data or {}).get("is_error"):
             raise LLMError(_cli_error(r.returncode, data, r.stderr or r.stdout))
         if data is None:
@@ -117,6 +153,8 @@ class AnthropicAPIClient(LLMClient):
     def complete(self, prompt: str, system: str = "", max_tokens: int = 4096) -> str:
         msg = self.client.messages.create(model=self.model, max_tokens=max_tokens, system=system or "",
                                           messages=[{"role": "user", "content": prompt}])
+        u = getattr(msg, "usage", None)
+        self._record(u.model_dump() if hasattr(u, "model_dump") else None, backend="anthropic_api", model=self.model)
         return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
 
 
@@ -128,6 +166,7 @@ class FakeClient(LLMClient):
 
     def complete(self, prompt: str, system: str = "", max_tokens: int = 4096) -> str:
         self.calls.append(prompt)
+        self._record(None, backend="fake", model=None)
         return self.replies.pop(0)
 
 

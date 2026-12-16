@@ -34,7 +34,9 @@ def _changelog_rows() -> list[dict]:
 
 def _a2_rows(output_root: Path, day: str) -> list[dict]:
     rows = []
-    for d in sorted(Path(output_root).glob(f"{day}_*_agent2")):
+    root = Path(output_root)          # lượt chạy nằm ngay dưới output/ (kiểu cũ) hoặc trong thư mục dự án
+    dirs = [*root.glob(f"{day}_*_agent2"), *root.glob(f"*/{day}_*_agent2")]
+    for d in sorted(dirs, key=lambda x: x.name):
         f = d / "A2_Checklist_tuan_thu.xlsx"
         if not f.exists():
             continue

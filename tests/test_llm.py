@@ -49,3 +49,26 @@ def test_cli_passes_multiline_system_prompt_by_file_and_reports_reason(monkeypat
     seen["fail"] = True
     with pytest.raises(LLMError, match="Đã hết hạn mức"):
         client.complete("x", system="a")
+
+
+def test_usage_recorded_to_db_and_summarised(tmp_path, monkeypatch):
+    import json
+    import subprocess
+
+    from kaiwos.db import Database
+    from kaiwos.llm import ClaudeCLIClient
+
+    reply = {"result": "ok", "total_cost_usd": 0.01,
+             "usage": {"input_tokens": 1200, "output_tokens": 30, "cache_read_input_tokens": 5}}
+    replies = [json.dumps(reply), json.dumps({"result": "ok"})]
+    monkeypatch.setattr(subprocess, "run",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, replies.pop(0), ""))
+    llm = ClaudeCLIClient("m", exe="claude")
+    with Database(tmp_path / "k.db") as db:
+        llm.on_usage, llm.step = db.add_llm_usage, "agent2"
+        llm.complete("a")
+        llm.complete("b")
+        rows = db.conn.execute("SELECT step, input_tokens, output_tokens FROM llm_usage ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [("agent2", 1200, 30), ("agent2", None, None)]
+    s = llm.usage_summary()
+    assert "2 lần gọi" in s and "1.200" in s and "1 lần không rõ" in s

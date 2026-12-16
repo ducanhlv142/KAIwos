@@ -19,7 +19,4 @@ pricing:
   vat_rate: 0.08
 
 paths:
-  db: data/kaiwos.db
-  raw: data/raw
-  vectorstore: data/vectorstore
-  output: output
+  output: output          # mọi dữ liệu hệ thống lưu ở đây: _he_thong/ (CSDL, bản gốc), _kho/, <dự án>/

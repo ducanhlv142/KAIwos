@@ -44,15 +44,6 @@ def list_inputs(root: Path, group: str) -> list[Path]:
     return sorted(p for p in folder.glob("*") if p.is_file() and p.name != ".gitkeep") if folder.exists() else []
 
 
-def list_outputs(root: Path, limit: int = 30) -> list[tuple[Path, list[Path]]]:
-    """Các thư mục kết quả mới nhất trước -> danh sách file trong mỗi thư mục."""
-    out = root / "output"
-    if not out.exists():
-        return []
-    dirs = sorted((d for d in out.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True)[:limit]
-    return [(d, sorted(f for f in d.iterdir() if f.is_file())) for d in dirs]
-
-
 def parse_budget(text: str) -> float | None:
     """'12.500.000.000' / '12,5 tỷ' không hỗ trợ -> chỉ số; trả None nếu rỗng; ValueError nếu sai."""
     t = text.strip().replace(" ", "")

@@ -8,8 +8,9 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
+from kaiwos.db import migrate
+
 CONFIDENCE = ("Cao", "Trung bình", "Thấp")
-SCHEMA_VERSION = "1"
 _SCHEMA = Path(__file__).with_name("schema.sql")
 
 _TENDER_FIELDS = {
@@ -40,16 +41,26 @@ def discount_pct(package_price, award_price) -> float | None:
 
 
 class Database:
-    def __init__(self, path: str | Path = "data/kaiwos.db"):
+    def __init__(self, path: str | Path, backup_dir: str | Path | None = None):
         self.path = Path(path)
         if str(path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path))
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
+        fresh = not self.conn.execute("SELECT 1 FROM sqlite_master WHERE name='schema_info'").fetchone()
+        if not fresh and migrate.version_of(self.conn) > migrate.latest():
+            self.conn.close()
+            raise migrate.UpgradeError("CSDL được tạo bởi bản KAIwos mới hơn: hãy cập nhật mã nguồn.")
         self.conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
-        self.conn.execute("INSERT OR IGNORE INTO schema_info VALUES ('version', ?)", (SCHEMA_VERSION,))
+        self.conn.execute("INSERT OR IGNORE INTO schema_info VALUES ('version', '1')")
         self.conn.commit()
+        try:
+            migrate.upgrade(self.conn, backup_dir=None if fresh else Path(backup_dir or self.path.parent / "sao_luu"))
+        except BaseException:
+            self.conn.close()
+            raise
+        self.notes: list[str] = []          # thông báo cần in cho người dùng (VD vừa chuyển dữ liệu)
 
     def close(self) -> None:
         self.conn.close()
@@ -68,6 +79,14 @@ class Database:
         except Exception:
             self.conn.rollback()
             raise
+
+    # ---------- token LLM ----------
+    def add_llm_usage(self, usage: dict) -> None:
+        cols = ("project", "step", "backend", "model", "input_tokens", "output_tokens", "cache_read_tokens",
+                "cache_write_tokens", "cost_usd")
+        with self._tx() as c:
+            c.execute(f"INSERT INTO llm_usage(logged_at,{','.join(cols)}) VALUES (?{',?' * len(cols)})",
+                      [_now(), *(usage.get(k) for k in cols)])
 
     # ---------- nguồn ----------
     def add_source(self, *, url: str | None = None, file_path: str | None = None,

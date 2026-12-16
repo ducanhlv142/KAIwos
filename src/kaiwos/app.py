@@ -12,9 +12,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from kaiwos.config import ROOT, settings
+from kaiwos.config import ROOT, get_paths, settings
+from kaiwos.storage import list_runs, open_database
 from kaiwos.ui_theme import agent_cards_html, hero_html, last_runs, loading_html
-from kaiwos.ui_helpers import INPUT_GROUPS, list_inputs, list_outputs, parse_budget, save_upload
+from kaiwos.ui_helpers import INPUT_GROUPS, list_inputs, parse_budget, save_upload
 
 st.set_page_config(page_title="KAIwos – hỗ trợ đấu thầu AWOS", page_icon=":material/air:", layout="wide")
 
@@ -24,9 +25,7 @@ AGENTS = {"Agent 1 – Giá hợp đồng": "agent1", "Agent 2 – Chiến lư�
 
 def get_db():
     """Mỗi lần chạy script mở kết nối riêng: SQLite không dùng chung giữa các luồng của Streamlit."""
-    from kaiwos.db import Database
-    cfg = settings()
-    return Database(ROOT / cfg.get("paths", {}).get("db", "data/kaiwos.db"))
+    return open_database(get_paths())
 
 
 def get_orchestrator():
@@ -34,7 +33,8 @@ def get_orchestrator():
     from kaiwos.legal import LegalStore
     from kaiwos.llm import make_client
     cfg = settings()
-    return Orchestrator(get_db(), make_client(cfg), cfg, LegalStore(ROOT / "data" / "vectorstore"))
+    database = get_db()          # trước LegalStore: lần đầu còn phải chuyển dữ liệu cũ
+    return Orchestrator(database, make_client(cfg), cfg, LegalStore(get_paths().vectorstore))
 
 
 def boq_candidates() -> list[Path]:
@@ -74,7 +74,9 @@ db = get_db()
 years = settings().get("search", {}).get("lookback_years", 3)
 tenders = db.tenders(project or None, years=years, as_of=date.today())
 prices = [dict(r) for r in db.conn.execute("SELECT * FROM unit_prices WHERE project=?", (project,))]
-outs = list_outputs(ROOT)
+for note in db.notes:
+    st.toast(note)
+outs = list_runs(get_paths(), project)
 
 with st.container(horizontal=True):
     st.metric("Gói thầu đã thu thập", len(tenders), border=True,
@@ -138,14 +140,14 @@ with tab_run:
                 raise FileNotFoundError(f"Không tìm thấy bảng kê: {boq}")
             kind = AGENTS[choice]
             orch = get_orchestrator()
-            out = ROOT / "output"
+            out = get_paths().project(project)
             loading = st.empty()
             loading.html(loading_html(f"{choice} đang chạy"))
             try:
                 if kind == "agent1":
                     results, errors = [orch.run_agent1(project, boq_path=boq, manual_dir=ROOT / "input/manual",
                                                        output_root=out, as_of=date.today(), search=search,
-                                                       raw_dir=ROOT / "data/raw")], []
+                                                       raw_dir=get_paths().raw)], []
                 elif kind == "agent2":
                     results, errors = [orch.run_agent2(project, project_dir=ROOT / "input/project",
                                                        company_dir=ROOT / "input/company", boq_path=boq,
@@ -159,6 +161,7 @@ with tab_run:
                                                    search=search)
             finally:
                 loading.empty()
+                st.caption(orch.llm.usage_summary())
             for r in results:
                 with st.container(border=True):
                     st.markdown(f":material/check_circle: **{r.agent}**")
@@ -216,13 +219,13 @@ with tab_data:
 # ---------------- kết quả ----------------
 with tab_out:
     st.subheader("Kết quả đã xuất", anchor=False)
-    outs = list_outputs(ROOT)   # đọc lại: lượt chạy vừa xong phải hiện ngay
+    outs = list_runs(get_paths(), project)   # đọc lại: lượt chạy vừa xong phải hiện ngay
     if not outs:
         st.caption("Chưa có kết quả.")
     for d, fs in outs:
         with st.expander(f"{d.name} ({len(fs)} file)"):
             if hasattr(os, "startfile"):   # Windows: mở thẳng thư mục, không cần tải
-                st.button("Mở thư mục", icon=":material/folder_open:", key=f"open_{d.name}",
+                st.button("Mở thư mục", icon=":material/folder_open:", key=f"open_{d}",
                           on_click=os.startfile, args=(str(d),))
             for f in fs:
-                download(f.name, f, key=f"out_{d.name}_{f.name}")
+                download(f.name, f, key=f"out_{f}")
