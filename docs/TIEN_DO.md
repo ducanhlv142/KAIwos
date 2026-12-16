@@ -2,7 +2,7 @@
 
 Đặc tả: `docs/noi-bo/DAC_TA_NANG_CAP.md` (chỉ trên máy nội bộ).
 
-## Giai đoạn 0 – Nền (nhánh `feat/nen`, chờ duyệt, cập nhật 16/12/2026)
+## Giai đoạn 0 – Nền (đã duyệt và merge vào main ngày 16/12/2026)
 
 Đã xong:
 - `CLAUDE.md` bản gọn; bản cũ ở `docs/CLAUDE_v1.md`.
