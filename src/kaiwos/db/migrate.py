@@ -13,6 +13,27 @@ MIGRATIONS: dict[int, list[str]] = {
              id INTEGER PRIMARY KEY, logged_at TEXT NOT NULL, project TEXT, step TEXT, backend TEXT, model TEXT,
              input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER,
              cost_usd REAL)"""],          # NULL = backend không trả về ("không rõ")
+    # đơn giá đủ lớp thông tin; giá lưu theo tiền gốc. price_vnd cũ không rõ loại tiền nên bỏ trống.
+    3: ["""CREATE TABLE unit_prices_v3 (
+             id INTEGER PRIMARY KEY, project TEXT NOT NULL, category TEXT NOT NULL, item_name TEXT NOT NULL,
+             unit TEXT NOT NULL, price_orig REAL, currency TEXT, price_vnd REAL, vat_included INTEGER, vat_rate REAL,
+             year INTEGER, price_date TEXT, price_kind TEXT, quantity REAL, vendor TEXT, model TEXT, part_number TEXT,
+             version TEXT, scope_level TEXT, includes TEXT, delivery_terms TEXT, location TEXT,
+             tender_id INTEGER REFERENCES tenders(id), source_id INTEGER NOT NULL REFERENCES sources(id),
+             evidence TEXT NOT NULL, confidence TEXT NOT NULL CHECK (confidence IN ('Cao','Trung bình','Thấp')),
+             notes TEXT, extract_version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)""",
+        """INSERT INTO unit_prices_v3(id,project,category,item_name,unit,price_orig,vat_included,year,tender_id,
+             source_id,evidence,confidence,notes,created_at)
+           SELECT id,project,category,item_name,unit,price_vnd,vat_included,year,tender_id,source_id,evidence,
+             confidence,notes,created_at FROM unit_prices""",
+        "DROP TABLE unit_prices",
+        "ALTER TABLE unit_prices_v3 RENAME TO unit_prices",
+        "CREATE INDEX ix_up_cat ON unit_prices(category)",
+        """CREATE TABLE fx_rates (currency TEXT PRIMARY KEY, rate REAL NOT NULL, rate_date TEXT NOT NULL,
+             source TEXT NOT NULL, manual INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""",
+        """CREATE TABLE price_search (id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL REFERENCES sources(id),
+             round INTEGER NOT NULL, asked TEXT NOT NULL, urls TEXT, found INTEGER NOT NULL DEFAULT 0,
+             searched_at TEXT NOT NULL)"""],
 }
 
 

@@ -13,6 +13,7 @@ import httpx
 from kaiwos.agents.extract import extract_records
 from kaiwos.db import Database
 from kaiwos.llm import LLMClient, LLMError
+from kaiwos.pricing import records
 
 UA = "KAIwos/0.1 (nghien cuu gia dau thau noi bo; khong cao hang loat)"
 _BLOCK = re.compile(r"captcha|recaptcha|hcaptcha|cf-challenge|access denied|just a moment", re.I)
@@ -119,7 +120,7 @@ class WebReport:
 def collect_urls(db: Database, llm: LLMClient, project: str, urls: list[str], raw_dir: str | Path = "data/raw",
                  delay: float = 3.0, system: str = "", session_id: int | None = None,
                  client: httpx.Client | None = None) -> WebReport:
-    from kaiwos.collectors.manual import _PRICE_KEYS, _TENDER_KEYS
+    from kaiwos.collectors.manual import _TENDER_KEYS
 
     rep, own = WebReport(), client is None
     client = client or make_http_client()
@@ -152,7 +153,7 @@ def collect_urls(db: Database, llm: LLMClient, project: str, urls: list[str], ra
             for r in prices:
                 r = _cap_confidence(r, url)
                 try:
-                    db.add_unit_price(project, src, **{k: v for k, v in r.items() if k in _PRICE_KEYS and v is not None})
+                    db.add_price(project, src, **records.from_llm(r))
                     rep.unit_prices += 1
                 except (ValueError, TypeError) as e:
                     rep.errors.append(f"{url}: {e}")

@@ -20,6 +20,23 @@ Quyết định tự chọn:
 Chưa kiểm tra:
 - Số token với `claude -p` thật (token đăng nhập Claude CLI đã hết hạn, lỗi 401).
 
+## Giai đoạn 1 – Bóc tách giá (đã merge vào main ngày 16/12/2026)
+
+Đã xong:
+- Schema v3: đơn giá lưu giá gốc và tiền tệ kèm hãng, model, phạm vi, VAT, loại giá, vị trí; bảng `fx_rates`, `price_search`.
+- Trạng thái và nhóm tương đương do code quyết định (`pricing/records.py`); Bảng B, C chỉ dùng giá "Dùng được" trong 3 năm.
+- `B1_du_lieu/Chi_tiet_gia.xlsx`; lệnh `kaiwos price report | reextract | research | rate`.
+- Prompt Agent 1 v0.2.
+
+Quyết định: tỷ giá bán ra Vietcombank tại thời điểm chạy, người dùng sửa được (người dùng chốt 16/12/2026).
+Tự chọn: cần "hãng hoặc model" là đủ; file Chi_tiet_gia có thêm sheet `Tom_tat` và `Ty_gia`; chỉ tìm web cho giá
+lấy từ trang công khai.
+
+Kết quả trên dữ liệu thật: bóc lại 3 nguồn được 23 đơn giá, **0 giá "Dùng được"** (hợp đồng không nêu phạm vi và
+lắp đặt theo dòng; 19/23 trích dẫn không khớp nguyên văn do bảng scan OCR).
+
+Còn mở: chưa có cách để người dùng xác nhận/bổ sung trường thiếu; `kaiwos price research` mới thử bằng dữ liệu giả lập.
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;

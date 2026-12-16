@@ -14,7 +14,7 @@ from kaiwos.agents.orchestrator import Orchestrator
 from kaiwos.db import Database
 from kaiwos.llm import FakeClient
 from kaiwos.writers import Col, Meta, SheetSpec, first_data_row, write_xlsx
-from test_agent1 import _boq
+from test_agent1 import FULL, _boq
 
 NARR = json.dumps({"options": [
     {"code": "tiet_kiem", "configuration": "Cấu hình tối thiểu", "pros": ["Giá thấp"], "cons": ["Ít dự phòng"], "evaluation_risk": ["Điểm kỹ thuật thấp"]},
@@ -28,7 +28,7 @@ def _tables(tmp_path, prices=(100e6, 140e6, 120e6)):
     db = Database(":memory:"); s = db.add_source(file_path="ref.txt")
     for p in prices:
         db.add_unit_price("TEST", s, category="cảm biến gió", item_name="Thiết bị đo gió", unit="bộ",
-                          price_vnd=p, evidence="e", confidence="Cao")
+                          price_vnd=p, evidence="e", confidence="Cao", **FULL)
     return db, boq, build_tables(db, "TEST", read_boq_rows(boq), 3, date(2026, 12, 9))
 
 

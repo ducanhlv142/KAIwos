@@ -8,14 +8,13 @@ from kaiwos.agents.extract import extract_records
 from kaiwos.db import Database
 from kaiwos.db.database import sha256_file
 from kaiwos.llm import LLMClient
+from kaiwos.pricing import records
 from kaiwos.readers import read_any
 
 SUPPORTED = {".pdf", ".docx", ".xlsx", ".xls", ".csv", ".txt", ".md", ".html", ".htm", ".zip"}
 _TENDER_KEYS = {"package_name", "owner", "airport", "notice_no", "procurement_form", "method", "package_price",
                 "award_price", "vat_included", "currency", "winner", "joint_venture", "equipment_brand", "scope",
                 "scope_stations", "approval_date", "evidence", "confidence", "confidence_reason", "notes"}
-_PRICE_KEYS = {"category", "item_name", "unit", "price_vnd", "vat_included", "year", "evidence", "confidence",
-               "notes"}
 
 
 @dataclass
@@ -80,7 +79,7 @@ def ingest_manual(db: Database, llm: LLMClient, project: str, folder: str | Path
             for r in prices:
                 rep.unverified += bool(r.pop("_evidence_unverified", False))
                 try:
-                    db.add_unit_price(project, src, **{k: v for k, v in r.items() if k in _PRICE_KEYS and v is not None})
+                    db.add_price(project, src, **records.from_llm(r))
                     rep.unit_prices += 1
                 except (ValueError, TypeError) as e:
                     rep.errors.append(f"{f.name}: bỏ đơn giá '{r.get('item_name')}': {e}")

@@ -56,6 +56,10 @@ class LLMClient(ABC):
         """Gọi model kèm công cụ tìm/đọc web (chỉ đọc). Backend không hỗ trợ thì báo lỗi rõ."""
         raise LLMError("Backend LLM này chưa hỗ trợ tự tìm web; đặt llm.backend = claude_cli")
 
+    def complete_json_research(self, prompt: str, system: str = ""):
+        """Như research() nhưng câu trả lời là JSON."""
+        return extract_json(self.research(prompt + "\n\nChỉ trả về JSON hợp lệ, không giải thích.", system))
+
     def complete_json(self, prompt: str, system: str = "", max_tokens: int = 4096):
         """Gọi model và parse JSON trong câu trả lời (chấp nhận bọc ```json). JSON hỏng thì gọi lại một lần."""
         ask = prompt + "\n\nChỉ trả về JSON hợp lệ, không giải thích."

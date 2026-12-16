@@ -99,7 +99,7 @@ def build_review(db: Database, day: date, project: str | None = None, output_roo
                    [{"k": "Agent 1", "v": ""}, {"k": "Agent 2", "v": ""}, {"k": "Cần lãnh đạo hỗ trợ", "v": ""}],
                    title="5. Việc ngày mai")
     rs = ([{"ref": f"A1:Bang_A:#{t['id']}", "summary": f"{t['package_name']} | giá trúng {t['award_price']} | {t.get('winner') or '?'} | tin cậy {t['confidence']}"} for t in tenders]
-          + [{"ref": f"A1:Bang_B:#{p['id']}", "summary": f"{p['category']}: {p['item_name']} = {p['price_vnd']} /{p['unit']}"} for p in prices]
+          + [{"ref": f"A1:Bang_B:#{p['id']}", "summary": f"{p['category']}: {p['item_name']} = {p['price_orig']} {p['currency'] or '(chưa rõ tiền tệ)'} /{p['unit']}"} for p in prices]
           + _a2_rows(Path(output_root), d))
     s6 = SheetSpec("Ket_qua_ra_soat", [Col("Tham chiếu", "ref", width=38), Col("Kết quả agent", "summary", width=90),
                                       Col("Đúng/Sai/Thiếu", "verdict", width=16), Col("Nhận xét người rà soát", "comment", width=50),

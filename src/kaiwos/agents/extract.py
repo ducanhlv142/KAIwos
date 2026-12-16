@@ -5,9 +5,10 @@ import re
 
 from kaiwos.llm import LLMClient, LLMError
 
-CATEGORIES = ["cảm biến gió", "nhiệt độ - độ ẩm", "khí áp", "lượng mưa", "tầm nhìn/RVR", "present weather",
-              "ceilometer", "phần mềm", "hiển thị/máy tính", "truyền dẫn", "UPS/nguồn", "chống sét",
-              "cột/tủ/phụ kiện", "lắp đặt", "đào tạo", "bảo hành", "khác"]
+CATEGORIES = ["cảm biến gió", "nhiệt độ - độ ẩm", "khí áp", "lượng mưa", "tầm nhìn/RVR", "ánh sáng nền",
+              "present weather", "ceilometer", "phát hiện giông sét", "bộ thu thập dữ liệu", "máy chủ/máy tính",
+              "màn hình hiển thị", "phần mềm", "truyền dẫn", "UPS", "nguồn/ắc quy", "chống sét", "cột", "tủ",
+              "phụ kiện", "lắp đặt", "đào tạo", "bảo hành", "khác"]
 
 CHUNK_CHARS = 30000
 
@@ -18,9 +19,17 @@ thiết bị khí tượng hàng không có giá. Trả JSON dạng:
  "vat_included": bool|null, "currency": "VND"|..., "winner": str|null, "joint_venture": str|null,
  "equipment_brand": str|null, "scope": str|null, "scope_stations": int|null, "approval_date": "YYYY-MM-DD"|null,
  "evidence": "trích nguyên văn", "confidence": "Cao|Trung bình|Thấp", "confidence_reason": str, "notes": str|null}}],
- "unit_prices": [{{"category": một trong {cats}, "item_name": str, "unit": str, "price_vnd": number,
- "vat_included": bool|null, "year": int|null, "evidence": "trích nguyên văn", "confidence": "Cao|Trung bình|Thấp",
- "notes": str|null}}]}}
+ "unit_prices": [{{"category": một trong {cats}, "item_name": str, "unit": str, "price": number,
+ "currency": "VND"|"USD"|"EUR"|null, "vat_included": bool|null, "vat_rate": number|null,
+ "vendor": str|null, "model": str|null, "part_number": str|null, "version": str|null,
+ "scope_level": "cam_bien"|"bo"|"tram"|"he_thong"|null,
+ "includes": {{"phu_kien": bool|null, "phan_mem": bool|null, "license": bool|null, "lap_dat": bool|null,
+              "dao_tao": bool|null, "bao_hanh": bool|null}},
+ "price_kind": "goi_thau"|"trung_thau"|"hop_dong"|"bao_gia"|"niem_yet"|null, "price_date": "YYYY-MM-DD"|null,
+ "year": int|null, "quantity": number|null, "delivery_terms": str|null, "location": "trang/bảng/dòng"|null,
+ "evidence": "trích nguyên văn", "confidence": "Cao|Trung bình|Thấp", "notes": str|null}}]}}
+Với đơn giá: chỉ điền điều tài liệu NÊU RÕ, còn lại để null (không suy ra model từ tên nhóm, không suy ra VAT hay
+phạm vi). "price" là số gốc theo "currency"; KHÔNG tự quy đổi.
 Nếu tài liệu không có dữ liệu giá phù hợp, trả {{"tenders": [], "unit_prices": []}}.
 
 --- TÀI LIỆU ---

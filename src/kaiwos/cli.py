@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -214,6 +214,106 @@ def prompt_update(agent: str = typer.Argument(..., help="agent1 | agent2 | agent
                 typer.echo("Đã hoàn tác prompt (changelog và trạng thái feedback vẫn ghi nhận lần thử này).")
                 return
     typer.echo("Đã ghi prompt mới và CHANGELOG.")
+
+
+price_app = typer.Typer(help="Dữ liệu giá: bóc lại, tìm bổ sung, tỷ giá, xuất chi tiết")
+app.add_typer(price_app, name="price")
+rate_app = typer.Typer(help="Tỷ giá (mặc định lấy giá bán ra Vietcombank lúc chạy; sửa tay thì giữ bản sửa)")
+price_app.add_typer(rate_app, name="rate")
+
+
+def _price_report(db, project: str) -> None:
+    from kaiwos.agents.agent1 import build_tables, export_b1
+    from kaiwos.agents.base import load_prompt
+    from kaiwos.config import settings
+    from kaiwos.pricing import fx
+
+    used = {p["currency"] for p in db.unit_prices(project)}
+    for w in fx.refresh(db, used):
+        typer.echo(f"CẢNH BÁO: {w}")
+    years = settings().get("search", {}).get("lookback_years", 3)
+    tables = build_tables(db, project, None, years, date.today())
+    out = export_b1(_paths().project(project) / "B1_du_lieu", tables, db, project,
+                    load_prompt("agent1_gia_hop_dong")[1], date.today())
+    typer.echo(f"-> {out}")
+
+
+@price_app.command("report")
+def price_report(project: str = typer.Option("AWOS-04")) -> None:
+    """Xuất B1_du_lieu/Chi_tiet_gia.xlsx từ dữ liệu đang có (không gọi Claude)."""
+    _price_report(_database(), project)
+
+
+@price_app.command("reextract")
+def price_reextract(project: str = typer.Option("AWOS-04")) -> None:
+    """Bóc lại đơn giá cũ từ bản gốc đã lưu (gọi Claude; tự sao lưu CSDL trước)."""
+    from kaiwos.agents.base import load_prompt
+    from kaiwos.db import migrate
+    from kaiwos.pricing.reextract import reextract
+
+    orch, db = _orchestrator()
+    saved = migrate.backup(db.conn, _paths().backup / f"kaiwos_truoc_boc_lai_{datetime.now():%Y%m%d_%H%M%S}.db")
+    typer.echo(f"Đã sao lưu: {saved}")
+    orch.llm.step, orch.llm.project = "price_reextract", project
+    rep = reextract(db, orch.llm, project, load_prompt("agent1_gia_hop_dong")[0])
+    typer.echo(f"Bóc lại {rep.done} nguồn, {rep.prices} đơn giá")
+    for x in rep.lost + rep.errors:
+        typer.echo(f"! {x}")
+    _price_report(db, project)
+
+
+@price_app.command("research")
+def price_research(project: str = typer.Option("AWOS-04"),
+                   rounds: int = typer.Option(3, help="Số vòng tìm tối đa cho mỗi nguồn")) -> None:
+    """Tìm thêm trên web cho đơn giá còn thiếu thông tin (chỉ nguồn công khai; không gửi giá, tên dự án)."""
+    from kaiwos.agents.base import load_prompt
+    from kaiwos.pricing.reextract import research
+
+    orch, db = _orchestrator()
+    orch.llm.step, orch.llm.project = "price_research", project
+    rep = research(db, orch.llm, project, _paths().raw, rounds, load_prompt("agent1_gia_hop_dong")[0])
+    typer.echo(f"Đã tìm cho {rep.done} nguồn công khai, bổ sung {rep.filled} trường")
+    for x in rep.errors:
+        typer.echo(f"! {x}")
+    _price_report(db, project)
+
+
+@rate_app.command("set")
+def rate_set(currency: str, rate: float, note: str = typer.Option("người dùng nhập", help="Căn cứ của tỷ giá")) -> None:
+    """Sửa tay tỷ giá, ví dụ: kaiwos price rate set USD 26000 --note "theo HSMT"."""
+    from kaiwos.pricing import fx
+
+    try:
+        fx.set_rate(_database(), currency, rate, note)
+    except ValueError as e:
+        typer.echo(str(e))
+        raise typer.Exit(1)
+    typer.echo(f"Đã ghi {currency.upper()} = {rate:,.2f} VNĐ")
+
+
+@rate_app.command("auto")
+def rate_auto(currency: str) -> None:
+    """Bỏ tỷ giá sửa tay, quay về lấy của Vietcombank."""
+    from kaiwos.pricing import fx
+
+    db = _database()
+    fx.clear_manual(db, currency)
+    for w in fx.refresh(db, {fx.currency_code(currency)}):
+        typer.echo(f"CẢNH BÁO: {w}")
+    rate_show()
+
+
+@rate_app.command("show")
+def rate_show() -> None:
+    """Xem tỷ giá đang dùng."""
+    from kaiwos.pricing import fx
+
+    rows = fx.rates(_database())
+    if not rows:
+        typer.echo("Chưa có tỷ giá nào (sẽ lấy từ Vietcombank khi có giá ngoại tệ).")
+    for r in rows.values():
+        typer.echo(f"{r['currency']}: {r['rate']:,.2f} VNĐ, ngày {r['rate_date']}, {r['source']}"
+                   + (" (sửa tay)" if r["manual"] else ""))
 
 
 golden_app = typer.Typer(help="Regression test (đáp án chuẩn đã duyệt)")

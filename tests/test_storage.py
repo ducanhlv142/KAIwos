@@ -84,11 +84,13 @@ def _v1_db(path):
 
 
 def test_upgrade_backs_up_and_keeps_rows(tmp_path):
+    from kaiwos.db import migrate
+
     f = tmp_path / "k.db"
     _v1_db(f)
     with Database(f) as db:
         assert db.conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
-        assert db.conn.execute("SELECT value FROM schema_info WHERE key='version'").fetchone()[0] == "2"
+        assert db.conn.execute("SELECT value FROM schema_info WHERE key='version'").fetchone()[0] == str(migrate.latest())
         db.add_llm_usage({"backend": "x"})
     backups = list((tmp_path / "sao_luu").glob("kaiwos_v1_*.db"))
     assert len(backups) == 1
@@ -135,3 +137,17 @@ def test_cli_writes_under_configured_output(tmp_path, monkeypatch):
     assert r.exit_code == 0, r.output
     assert list((tmp_path / "moi" / "AWOS-04").glob("*_agent1/A1_Bang_gia_tham_chieu_AWOS.xlsx"))
     assert (tmp_path / "moi" / "_he_thong" / "kaiwos.db").exists()
+
+
+def test_upgrade_keeps_old_prices_but_not_as_vnd(tmp_path):
+    f = tmp_path / "k.db"
+    _v1_db(f)
+    c = sqlite3.connect(f)
+    c.execute("INSERT INTO sources(file_path,kind,accessed_at) VALUES ('a','manual','2026-01-01')")
+    c.execute("INSERT INTO unit_prices(project,category,item_name,unit,price_vnd,source_id,evidence,confidence,"
+              "created_at) VALUES ('P','khác','x','bộ',5000,1,'e','Cao','2026-01-01')")
+    c.commit()
+    c.close()
+    with Database(f) as db:
+        r = db.unit_prices("P")[0]
+    assert r["price_orig"] == 5000 and r["currency"] is None and r["price_vnd"] is None and r["extract_version"] == 0

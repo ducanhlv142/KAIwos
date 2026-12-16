@@ -43,16 +43,20 @@ def test_bang_c_prices_child_only_and_counts_samples_once():
     src = db.add_source(file_path="hd.pdf", kind="manual")
     for name in ("Cảm biến đo hướng và tốc độ gió", "Cảm biến đo hướng và tốc độ gió, thiết bị dự phòng"):
         db.add_unit_price("T", src, category="cảm biến gió", item_name=name, unit="bộ", price_vnd=100,
-                          evidence="x", confidence="Thấp", vat_included=0)
+                          evidence="x", confidence="Cao", vendor="A", vat_included=0,
+                          scope_level="bo", includes={"phu_kien": False, "lap_dat": False},
+                          price_date=date.today().isoformat())
     db.add_unit_price("T", src, category="hiển thị/máy tính", item_name="Hệ thống xử lý dữ liệu trung tâm: 02 máy chủ",
-                      unit="HT", price_vnd=500, evidence="x", confidence="Cao")
+                      unit="HT", price_vnd=500, evidence="x", confidence="Cao",
+                      vendor="A", scope_level="he_thong", includes={"phu_kien": False, "lap_dat": False},
+                      price_date=date.today().isoformat())      # chưa rõ VAT
     row = lambda stt, item: {"airport": "A", "stt": stt, "item": item, "unit": "bộ", "qty": 1.0, "group": ""}
     rows = [row("1", "Thiết bị đo gió và phụ kiện. Bao gồm:"), row("1.1", "Thiết bị đo gió"),
             row("2", "Hệ thống xử lý dữ liệu trung tâm"), row("2.1", "Hệ thống dữ liệu trung tâm gồm 02 máy chủ")]
     c = build_tables(db, "T", rows, 3, date.today())["C"]
-    assert [r["ref_price"] for r in c] == [None, 100, None, 500]
-    assert c[1]["ref_n"] == 1 and "chưa gồm VAT" in c[1]["basis"] and "cần xác nhận" in c[1]["basis"]
-    assert "CHƯA RÕ VAT" in c[3]["basis"] and "dòng con" in c[2]["basis"]
+    assert [r["ref_price"] for r in c] == [None, 100, None, None]
+    assert c[1]["ref_n"] == 1 and "chưa VAT" in c[1]["basis"] and "cần xác nhận" in c[1]["basis"]
+    assert "chưa đủ thông tin" in c[3]["basis"] and "dòng con" in c[2]["basis"]
 
 
 def test_merge_same_contract_fills_blanks():

@@ -15,7 +15,7 @@ from kaiwos.collectors.web import collect_urls
 from kaiwos.config import sources_config
 from kaiwos.db import Database
 from kaiwos.llm import LLMClient, LLMError
-from kaiwos.pricing import describe, iqr_outliers
+from kaiwos.pricing import describe, fx, iqr_outliers, records, report
 from kaiwos.pricing.equipment import equipment_key, has_child_of_same_kind, is_group_header
 from kaiwos.readers import read_any
 from kaiwos.readers.project import _canon, _find_cols, _ROMAN
@@ -63,9 +63,52 @@ def match_reference(item: str, prices: list[dict], threshold: float = MATCH_THRE
 
 
 # ---------- dựng bảng ----------
+def _window_start(as_of: date, years: int) -> str:
+    try:
+        return as_of.replace(year=as_of.year - years).isoformat()
+    except ValueError:   # 29/02
+        return as_of.replace(year=as_of.year - years, day=28).isoformat()
+
+
+def in_window(p: dict, years: int, as_of: date) -> bool:
+    """Đơn giá dùng cùng cửa sổ N năm như Bảng A; không rõ thời điểm thì không tính."""
+    start = _window_start(as_of, years)
+    if p.get("price_date"):
+        return start <= p["price_date"] <= as_of.isoformat()
+    return bool(p.get("year")) and int(start[:4]) < p["year"] <= as_of.year
+
+
+def _brands(group: list[dict]) -> str:
+    return "; ".join(sorted({" ".join(filter(None, (p.get("vendor"), p.get("model")))) for p in group}))
+
+
+def _groups(prices: list[dict]) -> dict[tuple, list[dict]]:
+    out = defaultdict(list)
+    for p in prices:
+        out[records.group_key(p)].append(p)
+    return out
+
+
+def _matches(item: str, prices: list[dict]) -> tuple[list[dict], bool]:
+    """Bản ghi cùng đối tượng với dòng bảng kê: theo loại thiết bị, không nhận diện được thì theo độ giống tên."""
+    key = equipment_key(item)
+    if key:
+        same = [p for p in prices if equipment_key(p["item_name"]) == key]
+        if same:
+            return same, True
+    ref, _ = match_reference(item, prices)
+    if not ref:
+        return [], False
+    return [p for p in prices if records.object_key(p["item_name"]) == records.object_key(ref["item_name"])], False
+
+
 def build_tables(db: Database, project: str, boq_rows: list[dict] | None, years: int, as_of: date) -> dict:
     tenders = db.tenders(project, years=years, as_of=as_of)
-    prices = [dict(r) for r in db.conn.execute("SELECT * FROM unit_prices WHERE project=?", (project,))]
+    rates = fx.rates(db)
+    prices = records.evaluate(db.unit_prices(project), rates)
+    current = [p for p in prices if in_window(p, years, as_of)]
+    outside = [p for p in prices if not in_window(p, years, as_of)]
+    usable = [p for p in current if p["status"] == "DUNG_DUOC"]
 
     bang_a = []
     for i, t in enumerate(tenders, 1):
@@ -75,21 +118,26 @@ def build_tables(db: Database, project: str, boq_rows: list[dict] | None, years:
             note = ("LỆCH SỐ LIỆU giữa các nguồn (cùng số TBMT). " + note).strip()
         if not t["comparable"]:
             note = (note + " Không so sánh trực tiếp.").strip()
-        bang_a.append({**t, "stt": i, "source": src["url"] or src["file_path"], "accessed": src["accessed_at"][:10],
-                       "note": note})
+        cur = fx.currency_code(t.get("currency")) or "VND"
+        rate = 1.0 if cur == "VND" else (rates.get(cur) or {}).get("rate")
+        conv = lambda v: v * rate if v is not None and rate else None
+        orig = ""
+        if cur != "VND":
+            parts = [f"{n} {t[k]:,.0f} {cur}" for n, k in (("gói", "package_price"), ("trúng", "award_price")) if t[k]]
+            orig = "; ".join(parts) + (f"; tỷ giá {rate:,.2f}" if rate else "; chưa có tỷ giá")
+        bang_a.append({**t, "package_price": conv(t["package_price"]), "award_price": conv(t["award_price"]),
+                       "original": orig, "stt": i, "source": src["url"] or src["file_path"],
+                       "accessed": src["accessed_at"][:10], "note": note})
 
-    by_cat = defaultdict(list)
-    for p in prices:
-        by_cat[p["category"]].append(p)
     bang_b = []
-    for cat in CATEGORIES:
-        ps = by_cat.get(cat)
-        if not ps:
-            continue
-        v = [price for _, price in sorted({(p["source_id"], p["price_vnd"]) for p in ps})]   # lặp trong 1 nguồn = 1 mẫu
-        d = describe(v)
+    order = {c: i for i, c in enumerate(CATEGORIES)}
+    for key, group in sorted(_groups(usable).items(), key=lambda kv: order.get(kv[1][0]["category"], 99)):
+        v = records.samples(group)
         out = iqr_outliers(v)
-        bang_b.append({"category": cat, **d, "sources": "; ".join(sorted({str(p["source_id"]) for p in ps})),
+        first = group[0]
+        bang_b.append({"category": first["category"], **describe(v), "item": first["item_name"],
+                       "scope": records.scope_text(first), "unit": first["unit"], "vat": first["vat_basis"],
+                       "brands": _brands(group), "sources": "; ".join(sorted({str(p["source_id"]) for p in group})),
                        "note": f"{len(out)} giá trị ngoại lai (IQR)" if out else ""})
 
     bang_c = []
@@ -97,29 +145,27 @@ def build_tables(db: Database, project: str, boq_rows: list[dict] | None, years:
     for i, r in enumerate(rows):
         priced_row = r["qty"] is not None and r["unit"] and not is_group_header(r["item"]) \
             and not has_child_of_same_kind(rows, i)
-        ref, same, by_kind = None, [], False
-        if priced_row:
-            ref, _ = match_reference(r["item"], prices)
-            if ref:
-                same = [p for p in prices if p["category"] == ref["category"]
-                        and SequenceMatcher(None, _canon(p["item_name"]), _canon(ref["item_name"])).ratio()
-                        >= MATCH_THRESHOLD]
-            elif key := equipment_key(r["item"]):
-                same = [p for p in prices if equipment_key(p["item_name"]) == key]
-                ref, by_kind = (same[0], True) if same else (None, False)
-        # một mức giá lặp lại trong cùng nguồn (VD thiết bị chính và dự phòng) chỉ là một mẫu
-        v = [price for _, price in sorted({(p["source_id"], p["price_vnd"]) for p in same})]
-        basis = ""
-        if v:
-            vat = {p.get("vat_included") for p in same}
-            vat_txt = "đã gồm VAT" if vat == {1} else "chưa gồm VAT" if vat == {0} else "CHƯA RÕ VAT"
-            basis = f"Trung vị {len(v)} mẫu, hạng mục '{ref['item_name']}' (nguồn #{ref['source_id']}); {vat_txt}"
+        same, by_kind = _matches(r["item"], usable) if priced_row else ([], False)
+        groups = _groups(same)
+        v, basis = [], ""
+        if len(groups) == 1:
+            group = next(iter(groups.values()))
+            v = records.samples(group)
+            first = group[0]
+            basis = (f"Trung vị {len(v)} mẫu, hạng mục '{first['item_name']}' ({_brands(group)}; nguồn #"
+                     f"{first['source_id']}); {records.scope_text(first)}; {first['vat_basis']}")
             if by_kind:
                 basis = "Ghép theo loại thiết bị – cần xác nhận tương đương cấu hình. " + basis
-            if any(p.get("confidence") == "Thấp" for p in same):
-                basis += "; có mẫu độ tin cậy Thấp"
+        elif groups:
+            parts = [f"{records.scope_text(g[0])}, {g[0]['vat_basis']}: {statistics.median(records.samples(g)):,.0f} ₫"
+                     for g in groups.values()]
+            basis = (f"Có {len(groups)} nhóm giá khác phạm vi nên không gộp, người lập giá chọn: "
+                     + " | ".join(parts))
+        elif priced_row:
+            held = _matches(r["item"], current)[0]
+            basis = f"{len(held)} mức giá chưa đủ thông tin, xem Chi_tiet_gia.xlsx" if held else "Cần báo giá hãng"
         elif r["qty"] is not None and r["unit"]:
-            basis = "Cần báo giá hãng" if priced_row else "Dòng tiêu đề nhóm – tính giá ở dòng con"
+            basis = "Dòng tiêu đề nhóm – tính giá ở dòng con"
         bang_c.append({**r,
                        "ref_price": statistics.median(v) if v else None,
                        "ref_min": min(v) if v else None, "ref_max": max(v) if v else None,
@@ -127,7 +173,8 @@ def build_tables(db: Database, project: str, boq_rows: list[dict] | None, years:
                        "range": f"{min(v):,.0f} – {max(v):,.0f}" if v else "",
                        "proposed": statistics.median(v) if v else None,
                        "basis": basis})
-    return {"tenders": tenders, "A": bang_a, "B": bang_b, "C": bang_c}
+    return {"tenders": tenders, "A": bang_a, "B": bang_b, "C": bang_c, "prices": prices, "current": current,
+            "outside": outside, "rates": rates}
 
 
 # ---------- xuất file ----------
@@ -147,10 +194,13 @@ def export_a1(out_dir: Path, tables: dict, db: Database, project: str, prompt_ve
         Col("Hãng/xuất xứ thiết bị chính", "equipment_brand", width=20), Col("Số trạm / phạm vi", "scope", width=24),
         Col("Ngày phê duyệt KQLCNT", "approval_date", width=14), Col("Nguồn (URL/file)", "source", width=34),
         Col("Ngày truy cập", "accessed", width=12), Col("Trích dẫn bằng chứng", "evidence", width=50),
-        Col("Mức tin cậy", "confidence", width=12), Col("Ghi chú", "note", width=40)]
+        Col("Mức tin cậy", "confidence", width=12), Col("Ghi chú", "note", width=40),
+        Col("Giá gốc ngoại tệ và tỷ giá", "original", width=34)]
     b_cols = [Col("Hạng mục", "category", width=28), Col("Min", "min", "vnd", 18), Col("Trung vị", "median", "vnd", 18),
               Col("Max", "max", "vnd", 18), Col("Số mẫu", "n", "int", 10), Col("Nguồn (id)", "sources", width=20),
-              Col("Ghi chú", "note", width=30)]
+              Col("Ghi chú", "note", width=30), Col("Hạng mục theo nguồn", "item", width=40),
+              Col("Phạm vi cung cấp", "scope", width=60), Col("ĐVT", "unit", width=9), Col("Cơ sở VAT", "vat", width=14),
+              Col("Hãng / model", "brands", width=30)]
     c_cols = [Col("Sân bay", "airport", width=14), Col("STT", "stt", width=7), Col("Hạng mục", "item", width=60),
               Col("ĐVT", "unit", width=9), Col("Khối lượng", "qty", "num", 11),
               Col("Đơn giá tham chiếu", "ref_price", "vnd", 18), Col("Khoảng giá hợp lý", "range", width=26),
@@ -170,6 +220,8 @@ def export_a1(out_dir: Path, tables: dict, db: Database, project: str, prompt_ve
         SheetSpec("Nguon_khong_truy_cap", [Col("Nguồn", "url", width=60), Col("Lý do", "reason", width=60),
                                            Col("Thời điểm", "logged", width=20)], inacc),
         SheetSpec("Nhat_ky_phien", [Col("Mục", "k", width=20), Col("Nội dung", "v", width=100)], sess),
+        SheetSpec("Don_gia_ngoai_cua_so", report.price_cols(), report.price_rows(tables["outside"]),
+                  title="Đơn giá cũ hơn cửa sổ thời gian hoặc không rõ thời điểm (không đưa vào thống kê)"),
     ]
     xlsx = write_xlsx(out_dir / "A1_Bang_gia_tham_chieu_AWOS.xlsx", sheets, meta)
 
@@ -212,6 +264,12 @@ def export_a1(out_dir: Path, tables: dict, db: Database, project: str, prompt_ve
     ]
     docx_p = write_docx(out_dir / "A1_Bao_cao_tom_tat.docx", "Báo cáo tóm tắt giá hợp đồng AWOS", meta, blocks)
     return [xlsx, docx_p]
+
+
+def export_b1(out_dir: Path, tables: dict, db: Database, project: str, prompt_version: str, as_of: date) -> Path:
+    searched = {r["source_id"]: r["n"] for r in db.conn.execute(
+        "SELECT source_id, MAX(round) AS n FROM price_search GROUP BY source_id")}
+    return report.write_price_detail(out_dir, tables, project, prompt_version, searched)
 
 
 class Agent1:
@@ -259,6 +317,9 @@ class Agent1:
             errors += rep.errors
         if self.llm and (search or urls):
             self._collect_web(project, list(urls or []), search, years, as_of, raw_dir, sid, res, done, errors)
+        used = {p["currency"] for p in self.db.unit_prices(project)}
+        used |= {fx.currency_code(t.get("currency")) for t in self.db.tenders(project)}
+        res.warnings += fx.refresh(self.db, used, as_of)
         boq = read_boq_rows(boq_path) if boq_path else None
         if boq_path:
             done.append(f"Đọc bảng kê {Path(boq_path).name}: {len(boq)} dòng")
@@ -275,8 +336,14 @@ class Agent1:
                    "Đã làm": "; ".join(done), "Lỗi": "; ".join(errors) or "không",
                    "Việc còn mở": "; ".join(res.warnings) or "Rà soát tay các dòng mức tin cậy Thấp"}
         res.files = export_a1(out, tables, self.db, project, self.prompt_version, session, as_of)
+        res.files.append(export_b1(Path(output_root) / "B1_du_lieu", tables, self.db, project, self.prompt_version,
+                                   as_of))
         self.db.end_session(sid, done="; ".join(done), errors="; ".join(errors),
                             open_items=session["Việc còn mở"])
+        old = sum(1 for p in tables["prices"] if p["extract_version"] < records.EXTRACT_VERSION)
+        if old:
+            res.warnings.append(f"{old} đơn giá thu thập trước đây thiếu thông tin nên chưa được tính: chạy "
+                                "'kaiwos price reextract' để bóc lại từ bản gốc.")
         res.output_dir, res.summary = out, "; ".join(done)
         res.data = {"tables": tables}
         return res

@@ -98,6 +98,8 @@ def write_xlsx(path: str | Path, sheets: list[SheetSpec], meta: Meta) -> Path:
                     val = _safe(row.get(col.key))
                 c = ws.cell(rr, j, val)
                 c.number_format = FORMATS.get(col.fmt, "@")
+                if col.fmt == "link" and str(val or "").startswith(("http://", "https://")):
+                    c.hyperlink, c.style = val, "Hyperlink"
                 c.border = _BORDER
                 if col.fmt == "text":
                     c.alignment = Alignment(wrap_text=True, vertical="top")

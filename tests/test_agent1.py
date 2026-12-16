@@ -17,6 +17,10 @@ REPLY = json.dumps({"tenders": [{
     "unit_prices": [{"category": "cảm biến gió", "item_name": "Thiết bị đo gió", "unit": "bộ", "price_vnd": 150e6,
                      "evidence": "BỊA RA KHÔNG CÓ TRONG TÀI LIỆU", "confidence": "Cao"}]})
 
+# đơn giá đủ lớp thông tin (thiếu thì chỉ để tham khảo, không vào phép tính)
+FULL = dict(vendor="Hãng A", vat_included=0, scope_level="bo", includes={"phu_kien": False, "lap_dat": False},
+            price_date="2026-03-01")
+
 
 def test_verify_evidence_downgrades_fabricated():
     ok = verify_evidence({"evidence": "Công ty ABC  trúng", "confidence": "Cao"}, DOC)
@@ -56,13 +60,13 @@ def test_agent1_end_to_end(tmp_path):
     # đơn giá thật có bằng chứng khớp để Bảng C có tham chiếu
     s = db.add_source(file_path="ref.txt")
     db.add_unit_price("TEST", s, category="cảm biến gió", item_name="Thiết bị đo gió", unit="bộ",
-                      price_vnd=100e6, evidence="e", confidence="Cao")
+                      price_vnd=100e6, evidence="e", confidence="Cao", **FULL)
     res = Agent1(db, FakeClient([REPLY]), {"search": {"lookback_years": 3}}).run(
         "TEST", boq_path=boq, manual_dir=manual, output_root=tmp_path / "out", as_of=date(2026, 12, 9))
     xlsx = next(f for f in res.files if f.suffix == ".xlsx")
     wb = openpyxl.load_workbook(xlsx)
     assert wb.sheetnames == ["Bang_A_Ket_qua_LCNT", "Bang_B_Don_gia_hang_muc", "Bang_C_Cau_truc_gia_de_xuat",
-                             "Nguon_khong_truy_cap", "Nhat_ky_phien"]
+                             "Nguon_khong_truy_cap", "Nhat_ky_phien", "Don_gia_ngoai_cua_so"]
     a = wb["Bang_A_Ket_qua_LCNT"]
     hdr = next(r for r in range(1, 12) if a.cell(r, 1).value == "STT")
     assert a.cell(hdr + 1, 2).value.startswith("Gói thầu AWOS") and str(a.cell(hdr + 1, 11).value).startswith("=IF(")
@@ -70,6 +74,7 @@ def test_agent1_end_to_end(tmp_path):
     texts = [str(c.cell(r, 10).value) for r in range(1, 30)]
     assert any("Cần báo giá hãng" in t for t in texts) and any("Trung vị" in t for t in texts)
     assert any(f.suffix == ".docx" for f in res.files)
+    assert (tmp_path / "out" / "B1_du_lieu" / "Chi_tiet_gia.xlsx") in res.files
     # chạy lại không nạp trùng
     res2 = Agent1(db, FakeClient([]), {}).run("TEST", boq_path=boq, manual_dir=manual,
                                               output_root=tmp_path / "out2", as_of=date(2026, 12, 9))
