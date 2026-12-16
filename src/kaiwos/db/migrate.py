@@ -45,6 +45,14 @@ MIGRATIONS: dict[int, list[str]] = {
         """CREATE TABLE standard_clauses (id INTEGER PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id),
              clause TEXT, device_type TEXT, requirement TEXT NOT NULL, value TEXT, unit TEXT, condition TEXT,
              page INTEGER, quote TEXT, created_at TEXT NOT NULL)"""],
+    # yêu cầu kỹ thuật theo dự án (BCNCKT/HSMT)
+    5: ["""CREATE TABLE requirement_docs (id INTEGER PRIMARY KEY, project TEXT NOT NULL, role TEXT NOT NULL,
+             sha256 TEXT NOT NULL, title TEXT NOT NULL, file_path TEXT NOT NULL, next_chunk INTEGER NOT NULL DEFAULT 0,
+             done INTEGER NOT NULL DEFAULT 0, confirmed INTEGER NOT NULL DEFAULT 0, added_at TEXT NOT NULL,
+             UNIQUE (project, sha256))""",
+        """CREATE TABLE requirements (id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES requirement_docs(id),
+             code TEXT NOT NULL, item TEXT, device_type TEXT, requirement TEXT NOT NULL, quote TEXT, page INTEGER,
+             line INTEGER, logic TEXT NOT NULL, conditions TEXT NOT NULL)"""],
 }
 
 

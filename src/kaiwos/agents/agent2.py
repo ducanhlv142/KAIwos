@@ -20,7 +20,7 @@ CATEGORIES = ["tư cách hợp lệ", "năng lực tài chính", "kinh nghiệm 
               "yêu cầu kỹ thuật", "tiến độ", "bảo đảm dự thầu / thực hiện", "phương pháp đánh giá", "khác"]
 STATUSES = ["Đạt", "Chưa đạt", "Cần bổ sung"]
 LEGAL_NOTE = "Nhận định tham khảo, cần bộ phận pháp chế/lãnh đạo xác nhận."
-MAX_REQ_CHUNKS = 12
+PROFILE_CHARS, STRATEGY_CHARS = 40000, 12000
 
 _REQ_PROMPT = """Từ tài liệu dự án dưới đây ({source}), trích các YÊU CẦU liên quan đến việc dự thầu \
 (tư cách, năng lực tài chính, kinh nghiệm, nhân sự, kỹ thuật, tiến độ, bảo đảm, phương pháp đánh giá). \
@@ -98,7 +98,7 @@ def _page_of(chunk: str, quote: str) -> int | None:
 
 
 def extract_requirements(llm: LLMClient, text: str, source: str, system: str,
-                         max_chunks: int = MAX_REQ_CHUNKS) -> list[Requirement]:
+                         max_chunks: int | None = None) -> list[Requirement]:
     reqs: list[Requirement] = []
     seen = set()
     for chunk in chunk_text(text)[:max_chunks]:
@@ -154,7 +154,7 @@ def assess_requirements(llm: LLMClient, reqs: list[Requirement], profile: str, t
         rtxt = "\n".join(f"{r.id}. [{r.category}] {r.requirement} (trích: \"{r.quote[:200]}\"; gợi ý đoạn luật: "
                          f"{', '.join(by_req.get(r.id, [])) or 'không có'})" for r in part)
         try:
-            data = llm.complete_json(_ASSESS_PROMPT.format(profile=profile[:40000], legal=_fmt_legal(table), reqs=rtxt),
+            data = llm.complete_json(_ASSESS_PROMPT.format(profile=profile[:PROFILE_CHARS], legal=_fmt_legal(table), reqs=rtxt),
                                      system=system, max_tokens=8000)
         except LLMError as e:
             if len(part) > 1:                       # chia nhỏ lô để chỉ mất phần hỏng, không mất cả lượt chạy
@@ -283,6 +283,12 @@ class Agent2:
             res.warnings.append("Chưa có hồ sơ năng lực công ty (input/company/): mọi yêu cầu để 'Cần bổ sung'.")
         if self.store is None or self.store.count() == 0:
             res.warnings.append("Kho văn bản pháp luật trống (input/legal/): căn cứ pháp lý ghi 'CẦN KIỂM TRA'.")
+        if len(profile) > PROFILE_CHARS:
+            res.warnings.append(f"Hồ sơ năng lực dài {len(profile):,} ký tự: khi đánh giá chỉ xem {PROFILE_CHARS:,} "
+                                "ký tự đầu, phần sau chưa được xét.")
+        if len(text) > STRATEGY_CHARS:
+            res.warnings.append(f"Phần chiến lược chỉ xem {STRATEGY_CHARS:,}/{len(text):,} ký tự đầu của tài liệu dự án "
+                                "(yêu cầu thì được trích từ toàn bộ tài liệu).")
         reqs = extract_requirements(self.llm, text, ", ".join(p.name for p in project_files), self.system_prompt)
         table, by_req = gather_legal(self.store, self.registry, reqs)
         if reqs and profile:
@@ -290,7 +296,7 @@ class Agent2:
         pctx = price_context(self.db, project, years, as_of)
         if pctx.startswith("Agent 1: CHƯA"):
             res.warnings.append("Chưa có kết quả Agent 1: phần giá/đối thủ để trống.")
-        ctx = (f"=== TÀI LIỆU DỰ ÁN (trích) ===\n{text[:12000]}\n\n=== ĐÁNH GIÁ YÊU CẦU ===\n" +
+        ctx = (f"=== TÀI LIỆU DỰ ÁN (trích) ===\n{text[:STRATEGY_CHARS]}\n\n=== ĐÁNH GIÁ YÊU CẦU ===\n" +
                "\n".join(f"{r.id}. [{r.category}] {r.requirement} -> {r.status}" for r in reqs) +
                f"\n\n=== AGENT 1 ===\n{pctx}\n\n=== BẤT THƯỜNG BẢNG KÊ ===\n" + "\n".join((boq_anomalies or [])[:30]))
         strat = self.llm.complete_json(_STRATEGY_PROMPT.format(context=ctx), system=self.system_prompt, max_tokens=8000)

@@ -110,6 +110,17 @@ kaiwos standards confirm "ICAO Doc 9837"     # chỉ chạy khi người có th�
 
 Mỗi lượt đọc tối đa 20 đoạn (`--max-chunks`), chạy lại để đọc tiếp. File ra: `B1_du_lieu/Kho_thiet_bi.xlsx`, `Kho_tieu_chuan.xlsx`. Tài liệu có bản quyền (ICAO, ISO) không được tự tải, bạn tự nạp bản mình có quyền dùng.
 
+### Đối chiếu yêu cầu kỹ thuật
+
+```powershell
+kaiwos match read input/project/BCNCKT.pdf          # trích yêu cầu (gọi Claude), lập ma trận
+kaiwos match read input/project/HSMT.pdf --hsmt     # đọc HSMT
+kaiwos match confirm HSMT.pdf                       # bạn xác nhận đây là HSMT chính thức
+kaiwos match report                                 # lập lại ma trận sau khi nạp thêm datasheet
+```
+
+Claude chỉ trích yêu cầu; so ngưỡng và đổi đơn vị do code làm. "Đạt" luôn kèm trang datasheet; khác điều kiện đo hoặc không chắc thì ghi "Chưa rõ". Chưa xác nhận HSMT thì mọi file ghi "Phân tích sơ bộ theo BCNCKT". File ra: `B1_du_lieu/Ma_tran_dap_ung_ky_thuat.xlsx`, `Khac_biet_BCNCKT_HSMT.xlsx`. Nên dùng bản PDF để có số trang.
+
 ### Văn bản pháp luật
 
 ```powershell

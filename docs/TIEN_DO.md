@@ -49,6 +49,21 @@ Còn mở: chưa có cách để người dùng xác nhận/bổ sung trường 
 Chưa thử: datasheet thật; `search` thật trên mạng; bảng thông số phức tạp hoặc bản scan.
 Chưa làm: chỉ ra điều khoản tương ứng khi BCNCKT viện dẫn Annex 3 bản cũ (làm cùng Giai đoạn 3, cần cả hai bản).
 
+## Giai đoạn 3 – Đối chiếu yêu cầu kỹ thuật (đã merge vào main ngày 16/12/2026)
+
+Đã xong:
+- Schema v5: `requirement_docs`, `requirements`. Đọc hết tài liệu, dừng thì báo tới đâu và chạy tiếp được.
+- So ngưỡng bằng code (`match/compare.py`), mã yêu cầu ổn định, chế độ BCNCKT/HSMT, bảng khác biệt.
+- `kaiwos match read | confirm | report`; mục "Đối chiếu" trong tab Thiết bị & tiêu chuẩn.
+- Sửa: Agent 2 đọc hết tài liệu (bỏ giới hạn 12 đoạn) và cảnh báo khi cắt; bảng trong DOCX không còn bị bỏ qua.
+
+Kết quả trên BCNCKT thật: đọc hết, 450 yêu cầu (27 lần gọi Claude); kho chưa có datasheet nên mọi dòng "Chưa rõ".
+Bản trích đó dùng prompt cũ (coi đơn vị, tên đại lượng là điều kiện); đã sửa và thử lại một đoạn. Cần chạy lại bằng
+`kaiwos match read <file> --again`. Khoảng 1/3 trích dẫn không khớp nguyên văn do bảng bị lệch cột trong bản .txt.
+
+Còn mở: điều kiện đo tiếng Việt/tiếng Anh không tự khớp (ra "Chưa rõ" để người quyết); chưa nối điều khoản
+Annex 3 cũ với bản mới; dòng cảnh báo BCNCKT mới có ở file đối chiếu, chưa thêm vào file của Agent 1–3.
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;
