@@ -37,6 +37,18 @@ lắp đặt theo dòng; 19/23 trích dẫn không khớp nguyên văn do bảng
 
 Còn mở: chưa có cách để người dùng xác nhận/bổ sung trường thiếu; `kaiwos price research` mới thử bằng dữ liệu giả lập.
 
+## Giai đoạn 2 – Kho thiết bị và kho tiêu chuẩn (đã merge vào main ngày 16/12/2026)
+
+Đã xong:
+- Tải được PDF từ web (nguyên byte, giới hạn 30 MB); tên file gốc kèm mã băm URL.
+- Schema v4: `documents`, `equipment_params`, `standard_clauses`. Số trang do code tìm theo trích dẫn.
+- `kaiwos equipment|standards` (ingest, search, find, report; standards confirm), tab "Thiết bị & tiêu chuẩn".
+- Danh mục `config/standards_registry.yaml`: 7 tiêu chuẩn, đều "chưa xác minh" (mới tra web sơ bộ).
+
+Đã thử: test tự động; chạy Claude thật với tài liệu giả lập (2 datasheet, 1 manual, 1 tiêu chuẩn).
+Chưa thử: datasheet thật; `search` thật trên mạng; bảng thông số phức tạp hoặc bản scan.
+Chưa làm: chỉ ra điều khoản tương ứng khi BCNCKT viện dẫn Annex 3 bản cũ (làm cùng Giai đoạn 3, cần cả hai bản).
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;
