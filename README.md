@@ -95,6 +95,21 @@ kaiwos price rate auto USD           # quay về tỷ giá Vietcombank
 
 Giá ngoại tệ được quy đổi theo tỷ giá bán ra của Vietcombank tại thời điểm chạy; sửa tay được (lệnh trên hoặc tab **Dữ liệu giá**) và bản sửa tay được giữ.
 
+### Kho thiết bị và kho tiêu chuẩn
+
+Bỏ datasheet, manual vào `input/equipment/`, văn bản tiêu chuẩn vào `input/standards/` (hoặc nạp ở giao diện).
+
+```powershell
+kaiwos equipment ingest                      # đọc file mới (gọi Claude)
+kaiwos equipment search --vendor Vaisala --device "cảm biến gió"   # tải datasheet công khai rồi đọc
+kaiwos equipment find --model WS100 --name accuracy              # kèm file và số trang
+kaiwos standards ingest
+kaiwos standards find --device "cảm biến gió"
+kaiwos standards confirm "ICAO Doc 9837"     # chỉ chạy khi người có thẩm quyền đã kiểm tra phiên bản
+```
+
+Mỗi lượt đọc tối đa 20 đoạn (`--max-chunks`), chạy lại để đọc tiếp. File ra: `B1_du_lieu/Kho_thiet_bi.xlsx`, `Kho_tieu_chuan.xlsx`. Tài liệu có bản quyền (ICAO, ISO) không được tự tải, bạn tự nạp bản mình có quyền dùng.
+
 ### Văn bản pháp luật
 
 ```powershell

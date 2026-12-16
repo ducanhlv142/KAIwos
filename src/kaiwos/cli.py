@@ -353,6 +353,11 @@ def golden_run() -> None:
         raise typer.Exit(1)
 
 
+from kaiwos.kho.cli import equipment_app, standards_app  # noqa: E402
+
+app.add_typer(equipment_app, name="equipment")
+app.add_typer(standards_app, name="standards")
+
 legal_app = typer.Typer(help="Kho văn bản pháp luật")
 app.add_typer(legal_app, name="legal")
 

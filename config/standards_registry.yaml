@@ -1,0 +1,54 @@
+# Danh mục tiêu chuẩn (tách khỏi văn bản pháp luật). Chỉ coi là dùng được khi NGƯỜI có thẩm quyền xác nhận:
+# đổi status sang con_hieu_luc và điền verified_on (hoặc lệnh 'kaiwos standards confirm').
+# Ghi chú "Tra web" là thông tin sơ bộ ngày 16/12/2026, chưa phải xác nhận.
+documents:
+  - doc_no: ICAO Annex 3
+    title: Meteorological Service for International Air Navigation
+    edition: ấn bản 21 (Amendment 82)
+    effective_date: '2025-11-27'
+    status: chua_xac_minh
+    verified_on: null
+    source_url: https://wmo.int/node/33858
+    note: "Tra web: WMO đưa tin ICAO phát hành ấn bản 21 cùng PANS-MET ấn bản 1, áp dụng từ 27/11/2025."
+  - doc_no: ICAO Doc 10157
+    title: PANS-MET
+    edition: ấn bản 1
+    effective_date: '2025-11-27'
+    status: chua_xac_minh
+    verified_on: null
+    source_url: https://wmo.int/node/33858
+    note: "Tra web: cùng ngày áp dụng với Annex 3 ấn bản 21."
+  - doc_no: ICAO Doc 9837
+    title: Manual on Automatic Meteorological Observing Systems at Aerodromes
+    edition: ấn bản 2 (2011), có sửa đổi
+    status: chua_xac_minh
+    verified_on: null
+    source_url: https://store.icao.int/en/manual-on-automatic-meteorological-observing-systems-at-aerodromes-doc-9837
+    note: "Tra web: cửa hàng ICAO liệt kê ấn bản 2, 2011; số sửa đổi mới nhất cần đối chiếu."
+  - doc_no: ICAO Doc 9328
+    title: Manual of Runway Visual Range Observing and Reporting Practices
+    edition: ấn bản 3 (2005), có sửa đổi
+    status: chua_xac_minh
+    verified_on: null
+    source_url: https://wmo.int/node/36545
+    note: "Tra web: ấn bản 3, 2005; số sửa đổi mới nhất cần đối chiếu."
+  - doc_no: WMO-No. 8
+    title: Guide to Instruments and Methods of Observation
+    edition: ấn bản 2024
+    status: chua_xac_minh
+    verified_on: null
+    source_url: https://community.wmo.int/node/37733
+    note: "Tra web: ấn bản 2024 công bố giữa 2025; đã có bản dự thảo 2026, chưa rõ bản chính thức."
+  - doc_no: ICAO Doc 4444
+    title: PANS-ATM
+    status: chua_xac_minh
+    verified_on: null
+    source_url: null
+    note: "Tài liệu quản lý không lưu: chỉ lấy phần cung cấp thông tin khí tượng, không làm tiêu chuẩn thông số cảm biến."
+  - doc_no: FAA AC 150/5220-16E
+    title: Automated Weather Observing Systems (AWOS) for Non-Federal Applications
+    edition: E, Change 1 (31/01/2019)
+    status: chua_xac_minh
+    verified_on: null
+    source_url: https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5220-16E_w-chg1.pdf
+    note: "Tra web: trang FAA ghi đang hiệu lực kèm Change 1; chưa thấy bản thay thế."

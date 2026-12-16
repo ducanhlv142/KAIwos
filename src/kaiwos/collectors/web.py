@@ -1,6 +1,7 @@
 """Collector web cho nguồn công khai. Không vượt captcha, không đăng nhập: bị chặn -> ghi log, bỏ qua."""
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 import urllib.robotparser
@@ -14,6 +15,7 @@ from kaiwos.agents.extract import extract_records
 from kaiwos.db import Database
 from kaiwos.llm import LLMClient, LLMError
 from kaiwos.pricing import records
+from kaiwos.readers import read_any
 
 UA = "KAIwos/0.1 (nghien cuu gia dau thau noi bo; khong cao hang loat)"
 _BLOCK = re.compile(r"captcha|recaptcha|hcaptcha|cf-challenge|access denied|just a moment", re.I)
@@ -84,26 +86,72 @@ def robots_allowed(url: str, client: httpx.Client) -> bool:
     return rp.can_fetch(UA, url)
 
 
-def fetch_page(url: str, client: httpx.Client, raw_dir: Path) -> FetchResult:
+MAX_BYTES = 30 * 1024 * 1024
+
+
+class _TooBig(Exception):
+    pass
+
+
+def _download(url: str, client: httpx.Client, max_bytes: int) -> tuple[int, str, bytes, str]:
+    """(mã HTTP, content-type, nguyên byte, bộ mã chữ). Dừng ngay khi vượt giới hạn, không tải hết."""
+    with client.stream("GET", url, timeout=60, follow_redirects=True) as r:
+        data = bytearray()
+        for block in r.iter_bytes():
+            data += block
+            if len(data) > max_bytes:
+                raise _TooBig
+        return r.status_code, r.headers.get("content-type", "").lower(), bytes(data), r.encoding or "utf-8"
+
+
+def _raw_name(url: str, ext: str) -> str:
+    """Tên file gốc: dễ đọc, kèm mã băm của URL để hai trang khác nhau không ghi đè nhau."""
+    stem = re.sub(r"[^A-Za-z0-9]+", "_", urlparse(url).netloc + urlparse(url).path).strip("_")[:70]
+    return f"{stem}_{hashlib.sha1(url.encode()).hexdigest()[:8]}{ext}"
+
+
+def fetch_page(url: str, client: httpx.Client, raw_dir: Path, max_bytes: int = MAX_BYTES) -> FetchResult:
+    """Tải một trang HTML hoặc tài liệu PDF, lưu nguyên byte, trả kèm phần chữ."""
     from bs4 import BeautifulSoup
 
     if not robots_allowed(url, client):
         return FetchResult(url, False, reason="robots.txt không cho phép truy cập tự động")
     try:
-        r = client.get(url, timeout=30, follow_redirects=True)
+        status, ctype, body, encoding = _download(url, client, max_bytes)
+    except _TooBig:
+        return FetchResult(url, False, reason=f"Vượt giới hạn dung lượng tải {max_bytes // 1024 // 1024} MB – "
+                                              "hãy tự tải rồi bỏ vào thư mục input/")
     except httpx.HTTPError as e:
         return FetchResult(url, False, reason=f"Lỗi kết nối: {e}")
-    soup = BeautifulSoup(r.text, "lxml")
+    raw_dir = Path(raw_dir)
+    if body[:5].startswith(b"%PDF") or "application/pdf" in ctype:
+        if status >= 400:
+            return FetchResult(url, False, reason=classify_block(status, "", ""))
+        if not body[:5].startswith(b"%PDF"):
+            return FetchResult(url, False, reason="Máy chủ báo là PDF nhưng nội dung không phải PDF")
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        path = raw_dir / _raw_name(url, ".pdf")
+        path.write_bytes(body)
+        try:
+            text = read_any(path).text
+        except Exception as e:  # noqa: BLE001
+            return FetchResult(url, False, raw_path=path, reason=f"Không đọc được PDF: {e}")
+        if not text.strip():
+            return FetchResult(url, False, raw_path=path, reason="PDF không có chữ đọc được (scan không OCR được)")
+        return FetchResult(url, True, text=text, raw_path=path)
+    if ctype and not any(t in ctype for t in ("html", "text", "xml")):
+        return FetchResult(url, False, reason=f"Loại nội dung không xử lý: {ctype}")
+    html = body.decode(encoding, errors="replace")
+    soup = BeautifulSoup(html, "lxml")
     for t in soup(["script", "style", "noscript"]):
         t.decompose()
     text = soup.get_text("\n", strip=True)
-    reason = classify_block(r.status_code, r.text, text)
+    reason = classify_block(status, html, text)
     if reason:
         return FetchResult(url, False, reason=reason)
     raw_dir.mkdir(parents=True, exist_ok=True)
-    name = re.sub(r"[^A-Za-z0-9]+", "_", urlparse(url).netloc + urlparse(url).path)[:80] + ".html"
-    path = raw_dir / name
-    path.write_text(r.text, encoding="utf-8")
+    path = raw_dir / _raw_name(url, ".html")
+    path.write_bytes(body)
     return FetchResult(url, True, text=text, raw_path=path)
 
 

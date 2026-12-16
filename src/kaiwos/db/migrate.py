@@ -34,6 +34,17 @@ MIGRATIONS: dict[int, list[str]] = {
         """CREATE TABLE price_search (id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL REFERENCES sources(id),
              round INTEGER NOT NULL, asked TEXT NOT NULL, urls TEXT, found INTEGER NOT NULL DEFAULT 0,
              searched_at TEXT NOT NULL)"""],
+    # kho thiết bị và kho tiêu chuẩn (dùng chung mọi dự án)
+    4: ["""CREATE TABLE documents (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, sha256 TEXT NOT NULL,
+             source_id INTEGER NOT NULL REFERENCES sources(id), title TEXT NOT NULL, file_path TEXT NOT NULL,
+             url TEXT, pages INTEGER NOT NULL, next_page INTEGER NOT NULL DEFAULT 1, done INTEGER NOT NULL DEFAULT 0,
+             meta TEXT, warnings TEXT, added_at TEXT NOT NULL, UNIQUE (kind, sha256))""",
+        """CREATE TABLE equipment_params (id INTEGER PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id),
+             vendor TEXT, model TEXT, version TEXT, part_number TEXT, device_type TEXT, name TEXT NOT NULL,
+             value TEXT NOT NULL, unit TEXT, condition TEXT, page INTEGER, quote TEXT, created_at TEXT NOT NULL)""",
+        """CREATE TABLE standard_clauses (id INTEGER PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id),
+             clause TEXT, device_type TEXT, requirement TEXT NOT NULL, value TEXT, unit TEXT, condition TEXT,
+             page INTEGER, quote TEXT, created_at TEXT NOT NULL)"""],
 }
 
 

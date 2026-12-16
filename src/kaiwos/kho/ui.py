@@ -1,0 +1,95 @@
+"""Tab "Thiết bị & tiêu chuẩn": nạp, tra, mở đúng trang nguồn."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from kaiwos.config import ROOT, settings
+from kaiwos.kho import documents as docs
+from kaiwos.kho import equipment, report, standards
+from kaiwos.pricing.records import STATUS_VI
+
+
+def _ingest(db, paths, kind: str) -> None:
+    from kaiwos.llm import make_client
+
+    llm = make_client(settings())
+    llm.step, llm.project, llm.on_usage = f"{kind}_ingest", None, db.add_llm_usage
+    with st.spinner("Claude đang đọc tài liệu… (mỗi đoạn mất khoảng 1–2 phút)"):
+        if kind == "equipment":
+            rep = equipment.ingest(db, llm, [ROOT / "input" / "equipment", paths.kho_thiet_bi], paths.kho_thiet_bi,
+                                   max_chunks=20)
+        else:
+            from kaiwos.legal import LegalStore
+
+            rep = standards.ingest(db, llm, [ROOT / "input" / "standards", paths.kho_tieu_chuan],
+                                   paths.kho_tieu_chuan, store=LegalStore(paths.vectorstore, collection="standards"),
+                                   max_chunks=20)
+    st.success(f"Đọc xong {rep.documents} tài liệu, {rep.params + rep.clauses} dòng mới. {llm.usage_summary()}")
+    for x in rep.pending + rep.errors:
+        st.warning(x)
+
+
+def _source(db, rows: list[dict], key: str) -> None:
+    """Chọn một dòng rồi xem đúng trang PDF gốc."""
+    with_page = [r for r in rows if r["page"]]
+    if not with_page:
+        return
+    pick = st.selectbox("Xem trang nguồn", with_page, index=None, key=key, placeholder="chọn một dòng",
+                        format_func=lambda r: f"#{r['id']} · {r['document']} · trang {r['page']}")
+    if pick:
+        st.caption(f"Trích: {pick['quote']}")
+        image = docs.page_image(db, pick["document_id"], pick["page"])
+        if image:
+            st.image(image, width=700, alt=f"Trang {pick['page']} của {pick['document']}")
+        else:
+            st.caption(f"Không hiển thị được trang (không phải PDF). File: `{pick['file_path']}`")
+
+
+def _download(path: Path) -> None:
+    st.download_button(f"Tải {path.name}", path.read_bytes, file_name=path.name, icon=":material/download:",
+                       on_click="ignore", key=f"kho_{path.name}")
+
+
+def render(db, paths, project: str) -> None:
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn"], default="Thiết bị", key="kho_kind")
+    out = paths.project(project) / "B1_du_lieu"
+    if kind == "Tiêu chuẩn":
+        st.caption("Nạp file ở tab Dữ liệu đầu vào (loại “Tiêu chuẩn”). Phiên bản chỉ được coi là đã xác nhận khi "
+                   "người có thẩm quyền chạy `kaiwos standards confirm`.")
+        if st.button("Đọc file mới vào kho tiêu chuẩn", icon=":material/menu_book:"):
+            _ingest(db, paths, "standards")
+        device = st.text_input("Loại thiết bị", key="std_device", placeholder="ví dụ: cảm biến gió")
+        rows = standards.clauses(db, device or None)
+        if rows:
+            st.dataframe(pd.DataFrame([{"#": r["id"], "Số hiệu": r["number"], "Điều khoản": r["clause"],
+                                        "Loại thiết bị": r["device_type"], "Yêu cầu": r["requirement"],
+                                        "Giá trị": r["value"], "Đơn vị": r["unit"], "Trang": r["page"]} for r in rows]),
+                         hide_index=True, placeholder="—", alt="Điều khoản tiêu chuẩn theo loại thiết bị")
+            _source(db, rows, "std_source")
+        else:
+            st.info("Chưa có điều khoản nào.", icon=":material/info:")
+        if st.button("Lập file Kho_tieu_chuan.xlsx", icon=":material/table_view:"):
+            _download(report.standard_book(out, db, project))
+        return
+
+    st.caption("Nạp datasheet, manual ở tab Dữ liệu đầu vào (loại “Thiết bị”).")
+    if st.button("Đọc file mới vào kho thiết bị", icon=":material/memory:"):
+        _ingest(db, paths, "equipment")
+    c1, c2, c3 = st.columns(3)
+    rows = equipment.find(db, c1.text_input("Hãng", key="eq_vendor") or None,
+                          c2.text_input("Model", key="eq_model") or None,
+                          c3.text_input("Thông số", key="eq_name", placeholder="accuracy") or None)
+    if rows:
+        st.dataframe(pd.DataFrame([{"#": r["id"], "Trạng thái": STATUS_VI[r["status"]], "Hãng": r["vendor"],
+                                    "Model": r["model"], "Phiên bản": r["version"], "Thông số": r["name"],
+                                    "Giá trị": r["value"], "Đơn vị": r["unit"], "Điều kiện đo": r["condition"],
+                                    "Trang": r["page"]} for r in rows]),
+                     hide_index=True, placeholder="—", alt="Thông số thiết bị tìm được")
+        _source(db, rows, "eq_source")
+    else:
+        st.info("Chưa có thông số nào khớp.", icon=":material/info:")
+    if st.button("Lập file Kho_thiet_bi.xlsx", icon=":material/table_view:"):
+        _download(report.equipment_book(out, db, project))

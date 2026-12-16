@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from kaiwos.config import ROOT, get_paths, settings
+from kaiwos.kho import ui as kho_ui
 from kaiwos.pricing import fx, records
 from kaiwos.storage import list_runs, open_database
 from kaiwos.ui_theme import agent_cards_html, hero_html, last_runs, loading_html
@@ -86,8 +87,9 @@ with st.container(horizontal=True):
     st.metric("Tài liệu đầu vào", sum(len(list_inputs(ROOT, g)) for g in INPUT_GROUPS.values()), border=True)
     st.metric("Bộ kết quả đã xuất", len(outs), border=True)
 
-tab_run, tab_in, tab_data, tab_out = st.tabs([":material/radar: Chạy agent", ":material/upload_file: Dữ liệu đầu vào",
-                                              ":material/query_stats: Dữ liệu giá", ":material/folder_open: Kết quả"])
+tab_run, tab_in, tab_data, tab_kho, tab_out = st.tabs([":material/radar: Chạy agent", ":material/upload_file: Dữ liệu đầu vào",
+                                              ":material/query_stats: Dữ liệu giá",
+                                              ":material/inventory_2: Thiết bị & tiêu chuẩn", ":material/folder_open: Kết quả"])
 
 # ---------------- đầu vào ----------------
 with tab_in:
@@ -246,6 +248,9 @@ with tab_data:
                 "mục “File tự tải” rồi chạy Agent 1.", title="Chưa có dữ liệu gói thầu")
 
 # ---------------- kết quả ----------------
+with tab_kho:
+    kho_ui.render(db, get_paths(), project)
+
 with tab_out:
     st.subheader("Kết quả đã xuất", anchor=False)
     outs = list_runs(get_paths(), project)   # đọc lại: lượt chạy vừa xong phải hiện ngay
