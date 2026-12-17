@@ -2,6 +2,8 @@
 project:
   default: AWOS-04          # KAIwos dùng cho mọi dự án AWOS, không chỉ AWOS-04
   input_dir: input/project
+  # names:                  # tên gói thầu đầy đủ, dùng khi thay tên dự án cũ trong mẫu Tuyên bố đáp ứng
+  #   AWOS-04: "..."
 
 llm:
   # claude_cli  : dùng Claude Code đã đăng nhập của người chạy (không cần API key)

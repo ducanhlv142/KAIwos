@@ -40,3 +40,17 @@ def plans_run(project: str = typer.Option("AWOS-04"),
         typer.echo(f"! {w}")
     for f in out["files"]:
         typer.echo(f"-> {f}")
+
+
+@plans_app.command("approve")
+def plans_approve(code: str = typer.Argument(..., help="Mã phương án, ví dụ PA02"),
+                  project: str = typer.Option("AWOS-04")) -> None:
+    """Duyệt một phương án của lượt mới nhất để lập Tuyên bố đáp ứng."""
+    from kaiwos.statement import build
+
+    db, _, _ = _open(False, "plans_approve", project)
+    try:
+        typer.echo(f"Đã duyệt {build.approve(db, project, code)}")
+    except ValueError as e:
+        typer.echo(str(e))
+        raise typer.Exit(1)
