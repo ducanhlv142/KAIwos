@@ -79,7 +79,7 @@ Chưa thử: chạy Claude thật (đăng nhập CLI hết hạn, lỗi 401), `c
 Đã xong:
 - Schema v7 `plan_runs` (khoá dữ liệu, chạy tiếp được). `plans/engine.py` lập, chấm, chọn bằng code; thang 45/25/20/10
   trong `settings.yaml`; xếp hạng chỉ theo giá; thử đổi trọng số ±10.
-- `kaiwos plans run`; mục "Phương án" trên giao diện. File: `Phuong_an_ho_so/`, `B3_gia/`.
+- `kaiwos plans run`; ô "Phương án" trong tab Luồng làm việc. File: `Phuong_an_ho_so/`, `B3_gia/`.
 
 Tự quyết: giá vốn lấy từ `input/project/gia_von.xlsx`; biên lợi nhuận 15%, sàn 8%; bản nháp báo giá mỗi hãng một file.
 Chưa làm: tự đọc phương pháp đánh giá trong HSMT (phải khai trong `settings.yaml`); chưa xét tương thích giữa thiết bị.
@@ -88,7 +88,7 @@ Trên dữ liệu thật: chưa có datasheet và giá vốn nên chỉ ra ít p
 ## Giai đoạn 6 – Tuyên bố đáp ứng (đã merge vào main ngày 17/12/2026)
 
 Đã xong:
-- Schema v8 `plan_approvals`; `kaiwos plans approve`, `kaiwos statement make`; mục "Tuyên bố" trên giao diện.
+- Schema v8 `plan_approvals`; `kaiwos plans approve`, `kaiwos statement make`; ô "Tuyên bố đáp ứng" trong tab Luồng làm việc.
 - Nhân bản mẫu, nhận cột theo tiêu đề, ghi "Đáp ứng" chỉ khi ma trận Đạt, rà dữ liệu dự án cũ, file Excel truy vết.
 - Sửa lỗi giai đoạn 3: hai thiết bị cùng ngưỡng bị gộp mất một dòng yêu cầu.
 

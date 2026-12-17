@@ -119,3 +119,24 @@ def test_search_is_generic_and_only_takes_allowed_sources(tmp_path):
         assert [p.suffix for p in got] == [".pdf"] and any("scribd" in b for b in blocked)
         assert list(where.values()) == ["https://www.faa.gov/a.pdf"]
         assert "AWOS-04" not in llm.calls[0] and "ICAO Doc 9837" not in llm.calls[0]
+
+
+def test_concurrent_run_inserting_same_document_does_not_crash(tmp_path, monkeypatch):
+    """Hai lượt đọc cùng lúc (bấm nút hai lần): lượt kia ghi tài liệu xen vào giữa thì không được văng lỗi UNIQUE."""
+    folder = tmp_path / "eq"
+    folder.mkdir()
+    _pdf(folder / "a.pdf", ["Accuracy 0.5 m/s for wind speed"])
+    with Database(":memory:") as db:
+        real = db.add_source
+
+        def add_source_and_race(**kw):
+            sid = real(**kw)
+            db.conn.execute("INSERT INTO documents(kind,sha256,source_id,title,file_path,pages,done,next_page,added_at) "
+                            "VALUES ('thiet_bi',?,?,'a.pdf','a.pdf',1,1,2,'2026-01-01')", (kw["sha256"], sid))
+            db.conn.commit()
+            return sid
+
+        monkeypatch.setattr(db, "add_source", add_source_and_race)
+        rep = equipment.ingest(db, FakeClient([_reply(_param("0.5", "Accuracy 0.5 m/s"))]), [folder], tmp_path / "kho")
+        assert not rep.errors and rep.documents == 0
+        assert db.conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 1
