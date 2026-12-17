@@ -114,12 +114,15 @@ def ingest(db: Database, llm: LLMClient, kind: str, folders: list[Path], kho_dir
         if row is None:
             url = urls.get(f.resolve())
             src = db.add_source(url=url, file_path=str(f), raw_path=str(stored), kind=kind, sha256=sha)
-            with db._tx() as c:
-                c.execute("INSERT INTO documents(kind,sha256,source_id,title,file_path,url,pages,warnings,added_at) "
+            with db._tx() as c:       # OR IGNORE: một lượt chạy khác (bấm nút hai lần) có thể vừa ghi cùng tài liệu
+                c.execute("INSERT OR IGNORE INTO documents(kind,sha256,source_id,title,file_path,url,pages,warnings,added_at) "
                           "VALUES (?,?,?,?,?,?,?,?,?)",
                           (kind, sha, src, f.name, str(stored), url, len(pages), "; ".join(doc.warnings),
                            datetime.now().isoformat(timespec="seconds")))
             row = db.conn.execute("SELECT * FROM documents WHERE kind=? AND sha256=?", (kind, sha)).fetchone()
+            if row["done"]:
+                rep.skipped.append(f.name)
+                continue
         rep.warnings += [f"{f.name}: {w}" for w in doc.warnings]
         todo = [c for c in chunks(pages, chunk_chars) if c[-1][0] >= row["next_page"]]
         complete = True

@@ -119,3 +119,22 @@ def test_station_and_parent_rows_are_not_priced_twice():
     rows = [row("I", "Trạm khí tượng đầu TDZ", "Trạm"), row("1", "Thiết bị đo gió và phụ kiện. Bao gồm:"),
             row("1.1", "Thiết bị đo gió"), row("1.2", "Bộ gá lắp cho thiết bị đo gió")]
     assert [x["item"] for x in data.lines(rows)] == ["Thiết bị đo gió", "Bộ gá lắp cho thiết bị đo gió"]
+
+
+def test_snapshot_without_boq_uses_device_types_and_warns(tmp_path):
+    import json as _json
+
+    from kaiwos.match import requirements as rq
+
+    with Database(":memory:") as db:
+        f = tmp_path / "hsmt.txt"
+        f.write_text("1. Sai số gió không quá 0,5 m/s", encoding="utf-8")
+        reply = {"requirements": [{"item": "Gió", "device_type": "cảm biến gió", "requirement": "Sai số gió",
+                                   "quote": "Sai số gió không quá 0,5 m/s", "logic": "VÀ",
+                                   "conditions": [{"param": "accuracy", "op": "<=", "value": "0,5", "unit": "m/s"}]}]}
+        rq.read(db, FakeClient([_json.dumps(reply)]), "P", f, role="BCNCKT")
+        snap = data.snapshot(db, "P", None, tmp_path / "khong_co.xlsx", {})
+        assert [(x["device_type"], x["qty"]) for x in snap["lines"]] == [("cảm biến gió", 1.0)]
+        assert any("bảng kê" in w.lower() for w in snap["warnings"])
+        plans, _ = engine.build_plans(snap, 10)
+        assert engine.evaluate(snap, plans)["results"]

@@ -130,10 +130,9 @@ def _plans(db, paths, project: str) -> None:
     from kaiwos.plans.cli import execute
 
     folder = ROOT / "input" / "project"
-    st.caption("Lấy bảng kê `input/project/bang_ke.xlsx` và giá vốn `input/project/gia_von.xlsx` (nếu có).")
+    st.caption("Lấy bảng kê `input/project/bang_ke.xlsx` (không bắt buộc) và giá vốn `input/project/gia_von.xlsx` (nếu có).")
     use_llm = st.checkbox("Nhờ Claude viết cách viết hồ sơ (10 lượt gọi)", key="plan_llm")
-    if st.button("Lập và so phương án", icon=":material/account_tree:",
-                 disabled=not (folder / "bang_ke.xlsx").is_file()):
+    if st.button("Lập và so phương án", icon=":material/account_tree:"):
         llm = None
         if use_llm:
             from kaiwos.llm import make_client
@@ -183,14 +182,8 @@ def _statement(db, paths, project: str) -> None:
 
 
 def render(db, paths, project: str) -> None:
-    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ", "Phương án", "Tuyên bố"], default="Thiết bị", key="kho_kind")
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ"], default="Thiết bị", key="kho_kind")
     out = paths.project(project) / "B1_du_lieu"
-    if kind == "Tuyên bố":
-        _statement(db, paths, project)
-        return
-    if kind == "Phương án":
-        _plans(db, paths, project)
-        return
     if kind == "Đối thủ":
         _compete(db, paths, project)
         return

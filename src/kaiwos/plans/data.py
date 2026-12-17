@@ -141,13 +141,21 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
             c["beats"] = sum(1 for code in c["evidence"]
                              if any(r is not c and checked[(dtype, r["id"])].get(code) == "KHONG_DAT" for r in rival))
 
-    line_list = lines(read_boq_rows(boq_path))
+    has_boq = bool(boq_path) and Path(boq_path).is_file()
+    if has_boq:
+        line_list = lines(read_boq_rows(boq_path))
+    else:                                  # không có bảng kê: mỗi loại thiết bị trong yêu cầu là một hạng mục, 1 bộ
+        line_list = [{"key": t, "item": t, "unit": "bộ", "qty": 1.0, "device_type": t}
+                     for t in sorted(by_type) if t in EQUIPMENT]
     line_price = {}
     for ln in line_list:
         hit = next((c for c in costs if c["hạng mục"] and records.canon(c["hạng mục"]) == records.canon(ln["item"])), None)
         if hit:
             line_price[ln["key"]] = {"price": round(hit["cost"] / (1 - margin), 2), "cost": hit["cost"], "src": "giá vốn"}
     warnings = []
+    if not has_boq:
+        warnings.append("Không có bảng kê khối lượng: mỗi loại thiết bị tính 1 bộ, tổng giá chỉ để so sánh các "
+                        "phương án với nhau, không dùng làm giá chào.")
     if doc is None:
         warnings.append("Chưa đọc BCNCKT/HSMT (kaiwos match read): không xét được đạt kỹ thuật.")
     if not candidates:

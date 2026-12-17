@@ -84,7 +84,7 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 
 | Thư mục | Bỏ vào | Dùng cho |
 |---|---|---|
-| `input/project/` | BCNCKT (nên là PDF để có số trang), bảng kê khối lượng `bang_ke.xlsx`, HSMT khi có, file giá vốn `gia_von.xlsx` | Mọi bước |
+| `input/project/` | BCNCKT (nên là PDF để có số trang), bảng kê khối lượng `bang_ke.xlsx` (không bắt buộc), HSMT khi có, file giá vốn `gia_von.xlsx` | Mọi bước |
 | `input/company/` | Hồ sơ năng lực VTD, đối tác liên danh | B2 |
 | `input/manual/` | File tự tải từ trang cần đăng nhập (kết quả lựa chọn nhà thầu, thông báo mời thầu, hợp đồng) | B1 |
 | `input/equipment/` | Datasheet, manual thiết bị định chào | B1 |
@@ -100,6 +100,8 @@ Các thư mục `input/`, `output/` và file `.env` **không bao giờ được 
 ## Chạy từng bước
 
 ### Cách dễ nhất: giao diện web
+
+Bấm đúp file **`chay_kaiwos.bat`** trong thư mục KAIwos. Hoặc gõ lệnh:
 
 ```powershell
 .\.venv\Scripts\streamlit run src\kaiwos\app.py
@@ -154,6 +156,8 @@ Kết quả của dự án nằm ở `output\<dự án>\`.
 | `Tuyen_bo_dap_ung\..._truy_vet.xlsx` | Từng dòng: yêu cầu nguyên văn, model, trang datasheet, kết quả đối chiếu; sheet riêng cho dòng không đáp ứng |
 
 Mỗi file đều mở đầu bằng phần kết luận ngắn. Trước khi dùng, hãy xem sheet hoặc mục "Còn chưa rõ".
+
+**Không có bảng kê khối lượng.** Vẫn chạy được: mỗi loại thiết bị trong yêu cầu tính 1 bộ, nên tổng giá chỉ để so các phương án với nhau, không dùng làm giá chào. Tuyên bố đáp ứng không cần số lượng. Agent 3 (B3) vẫn cần bảng kê.
 
 **Phương án "tạm tính".** Khi kho thiết bị hoặc kho giá còn mỏng, mọi phương án đều thiếu dữ liệu. KAIwos vẫn đưa ra "baseline tạm" và liệt kê báo giá cần xin trước; baseline tạm **chưa phải kết luận**.
 

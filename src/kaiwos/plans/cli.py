@@ -21,14 +21,13 @@ def execute(db, llm, paths, project: str, boq: Path, cost: Path, fresh: bool = F
 
 @plans_app.command("run")
 def plans_run(project: str = typer.Option("AWOS-04"),
-              boq: Path = typer.Option(ROOT / "input" / "project" / "bang_ke.xlsx", help="Bảng kê khối lượng"),
+              boq: Path = typer.Option(ROOT / "input" / "project" / "bang_ke.xlsx", help="Bảng kê khối lượng (không bắt buộc)"),
               cost: Path = typer.Option(ROOT / "input" / "project" / "gia_von.xlsx", help="File giá vốn (nếu có)"),
               no_llm: bool = typer.Option(False, help="Không nhờ Claude viết cách viết hồ sơ"),
               fresh: bool = typer.Option(False, help="Bỏ lượt đang dở, lấy lại dữ liệu mới")) -> None:
     """Lập và so các phương án, xuất Phuong_an_ho_so/ và B3_gia/."""
     if not boq.is_file():
-        typer.echo(f"Không thấy bảng kê: {boq}")
-        raise typer.Exit(1)
+        typer.echo(f"Không thấy bảng kê ({boq.name}): chạy tiếp, mỗi loại thiết bị tính 1 bộ")
     db, llm, paths = _open(not no_llm, "plans_run", project)
     out = execute(db, llm, paths, project, boq, cost, fresh)
     if out["pending"]:

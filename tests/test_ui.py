@@ -87,3 +87,24 @@ def test_scene_is_valid_svg_image():
     doc = parseString(_scene().strip())
     assert doc.documentElement.tagName == "svg" and "@keyframes kw-sway" in _scene()
     assert "data:image/svg+xml;base64," in hero_html("AWOS-04")
+
+
+def test_template_upload_goes_to_templates_folder(tmp_path):
+    p = save_upload(tmp_path, "templates", "Tuyen bo cu.docx", b"x")
+    assert p.parent == tmp_path / "input" / "templates" and p.suffix == ".docx"
+
+
+@pytest.mark.parametrize("kind", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ"])
+def test_kho_sections_render_next_to_flow_tab_without_duplicate_keys(kind):
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    next(b for b in at.button_group if b.key == "kho_kind").set_value(kind).run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_flow_tab_has_plan_and_statement_controls_once():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    assert not at.exception
+    labels = [b.label for b in at.button]
+    assert labels.count("Lập và so phương án") == 1 and labels.count("Lập Tuyên bố đáp ứng") == 1
