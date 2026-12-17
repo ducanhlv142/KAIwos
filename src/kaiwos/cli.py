@@ -370,6 +370,10 @@ from kaiwos.plans.cli import plans_app  # noqa: E402
 
 app.add_typer(plans_app, name="plans")
 
+from kaiwos.statement.cli import statement_app  # noqa: E402
+
+app.add_typer(statement_app, name="statement")
+
 legal_app = typer.Typer(help="Kho văn bản pháp luật")
 app.add_typer(legal_app, name="legal")
 

@@ -106,7 +106,10 @@ def _code(db: Database, doc_id: int, r: dict) -> str:
 
 
 def _save(db: Database, doc_id: int, data: dict, pages: list, paged: bool) -> int:
-    seen = {signature(r) for r in _rows(db, doc_id)}
+    def identity(r: dict) -> tuple:                      # trùng hẳn: cùng thiết bị, cùng trích dẫn, cùng ngưỡng
+        return r["device_type"], squash(r["item"] or ""), squash(r["quote"] or ""), signature(r)
+
+    seen = {identity(r) for r in _rows(db, doc_id)}
     n = 0
     for item in data.get("requirements") or []:
         if not isinstance(item, dict) or not item.get("requirement"):
@@ -116,9 +119,9 @@ def _save(db: Database, doc_id: int, data: dict, pages: list, paged: bool) -> in
              "requirement": str(item["requirement"]), "quote": item.get("quote") or "",
              "logic": "HOẶC" if str(item.get("logic", "")).upper().startswith("HO") else "VÀ",
              "conditions": _real(conds) or [{"param": "yeu_cau_chung", "op": "text", "value": item["requirement"]}]}
-        if signature(r) in seen:
+        if identity(r) in seen:
             continue
-        seen.add(signature(r))
+        seen.add(identity(r))
         page, line = _find(r["quote"], pages)
         db.conn.execute(
             "INSERT INTO requirements(doc_id,code,item,device_type,requirement,quote,page,line,logic,conditions) "

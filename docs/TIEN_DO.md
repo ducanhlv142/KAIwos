@@ -85,6 +85,16 @@ Tự quyết: giá vốn lấy từ `input/project/gia_von.xlsx`; biên lợi nh
 Chưa làm: tự đọc phương pháp đánh giá trong HSMT (phải khai trong `settings.yaml`); chưa xét tương thích giữa thiết bị.
 Trên dữ liệu thật: chưa có datasheet và giá vốn nên chỉ ra ít phương án, đều chưa kết luận được.
 
+## Giai đoạn 6 – Tuyên bố đáp ứng (đã merge vào main ngày 17/12/2026)
+
+Đã xong:
+- Schema v8 `plan_approvals`; `kaiwos plans approve`, `kaiwos statement make`; mục "Tuyên bố" trên giao diện.
+- Nhân bản mẫu, nhận cột theo tiêu đề, ghi "Đáp ứng" chỉ khi ma trận Đạt, rà dữ liệu dự án cũ, file Excel truy vết.
+- Sửa lỗi giai đoạn 3: hai thiết bị cùng ngưỡng bị gộp mất một dòng yêu cầu.
+
+Tự quyết: phương án phải lập theo HSMT mới dùng được; ảnh trong thân mẫu bị xoá hết; dòng sau bảng dữ liệu cũ bị bỏ.
+Mới thử bằng mẫu giả lập; chưa có HSMT và mẫu thật.
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;

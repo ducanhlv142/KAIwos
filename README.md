@@ -142,6 +142,17 @@ kaiwos plans run --no-llm    # không gọi Claude
 
 Cần: bảng kê `input/project/bang_ke.xlsx`, datasheet trong kho, ma trận đối chiếu; giá vốn đặt ở `input/project/gia_von.xlsx` (cột "Giá vốn" cùng "Hạng mục" hoặc "Hãng" + "Model"). File ra: `Phuong_an_ho_so/`, `B3_gia/`. Bản nháp yêu cầu báo giá (`..._NHAP.docx`) mỗi hãng một file, không có giá vốn, lợi nhuận hay hãng khác; đọc lại trước khi gửi.
 
+### Tuyên bố đáp ứng
+
+Cần đủ ba thứ, thiếu thứ nào lệnh sẽ nói: HSMT đã xác nhận (`kaiwos match confirm`), một phương án đã duyệt, và một file mẫu `.docx` của dự án tương tự trong `input/templates/`.
+
+```powershell
+kaiwos plans approve PA01
+kaiwos statement make
+```
+
+Nếu mẫu có cột không nhận ra, lệnh in danh sách cột; xác nhận bằng `--cot "1=stt,2=yeu_cau,3=chao,4=model,5=ket_qua"`. File ra ở `Tuyen_bo_dap_ung/` (mỗi lần một phiên bản mới, `_NHAP` là còn thiếu), kèm file Excel truy vết. Tên riêng của dự án cũ mà hệ thống không tự nhận ra thì khai trong file cùng tên với mẫu, đuôi `.yaml`: `cu: ["..."]`. Đọc lại toàn bộ trước khi nộp.
+
 ### Văn bản pháp luật
 
 ```powershell

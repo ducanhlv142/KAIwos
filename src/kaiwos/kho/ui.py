@@ -1,6 +1,7 @@
 """Tab "Thiết bị & tiêu chuẩn": nạp, tra, mở đúng trang nguồn."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -153,9 +154,40 @@ def _plans(db, paths, project: str) -> None:
             _download(f)
 
 
+def _statement(db, paths, project: str) -> None:
+    from kaiwos.statement import build
+    from kaiwos.statement.cli import TEMPLATES, project_name
+
+    lacking = build.missing(db, project, TEMPLATES)
+    for text in lacking:
+        st.info(text)
+    last = db.conn.execute("SELECT plans FROM plan_runs WHERE project=? AND done=1 ORDER BY id DESC LIMIT 1",
+                           (project,)).fetchone()
+    if last:
+        names = {p["code"]: p["name"] for p in json.loads(last["plans"])}
+        code = st.selectbox("Phương án của lượt mới nhất", list(names), format_func=lambda c: f"{c} – {names[c]}",
+                            key="approve_code")
+        if st.button("Duyệt phương án này", icon=":material/verified:"):
+            st.success(f"Đã duyệt {build.approve(db, project, code)}")
+    cot = st.text_input("Xác nhận cột của mẫu (chỉ khi được hỏi)", placeholder="1=stt,2=yeu_cau,3=chao")
+    if st.button("Lập Tuyên bố đáp ứng", icon=":material/description:", disabled=bool(lacking)):
+        try:
+            out = build.make(db, project, TEMPLATES, paths.project(project) / "Tuyen_bo_dap_ung",
+                             columns=cot or None, project_name=project_name(project))
+        except ValueError as e:
+            st.warning(str(e))
+            return
+        st.success(f"{out['rows']} yêu cầu: {out['failed']} không đáp ứng, {out['pending']} cần bổ sung")
+        _download(out["docx"])
+        _download(out["xlsx"])
+
+
 def render(db, paths, project: str) -> None:
-    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ", "Phương án"], default="Thiết bị", key="kho_kind")
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ", "Phương án", "Tuyên bố"], default="Thiết bị", key="kho_kind")
     out = paths.project(project) / "B1_du_lieu"
+    if kind == "Tuyên bố":
+        _statement(db, paths, project)
+        return
     if kind == "Phương án":
         _plans(db, paths, project)
         return
