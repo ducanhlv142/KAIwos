@@ -95,6 +95,15 @@ Trên dữ liệu thật: chưa có datasheet và giá vốn nên chỉ ra ít p
 Tự quyết: phương án phải lập theo HSMT mới dùng được; ảnh trong thân mẫu bị xoá hết; dòng sau bảng dữ liệu cũ bị bỏ.
 Mới thử bằng mẫu giả lập; chưa có HSMT và mẫu thật.
 
+## Giai đoạn 7 – Giao diện và README (đã merge vào main ngày 17/12/2026)
+
+Đã xong:
+- `src/kaiwos/flow.py`: trạng thái năm bước, chế độ BCNCKT/HSMT, baseline, token (chỉ đọc dữ liệu).
+- Tab "Luồng làm việc" đứng đầu: mỗi bước có nút chạy, file tải về, mục "Còn chưa rõ"; hàng chỉ số thêm Căn cứ, Baseline, Token.
+- README viết lại cho người không biết code, có mục token đo từ cơ sở dữ liệu thật. Lệnh CLI cũ giữ nguyên.
+
+Chưa làm: nạp datasheet và đọc yêu cầu vẫn chỉ có ở dòng lệnh (giao diện chỉ nhắc lệnh); token của phân tích đối thủ, đọc datasheet, viết lời phương án chưa đo.
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;
