@@ -62,6 +62,10 @@ MIGRATIONS: dict[int, list[str]] = {
              actions TEXT, vendors INTEGER, usable INTEGER NOT NULL, flag TEXT, created_at TEXT NOT NULL)""",
         """CREATE TABLE b2_notes (project TEXT PRIMARY KEY, facts TEXT NOT NULL, groups TEXT NOT NULL,
              warnings TEXT NOT NULL, created_at TEXT NOT NULL)"""],
+    # B3: mỗi lượt so phương án khoá dữ liệu đầu vào để chạy tiếp được
+    7: ["""CREATE TABLE plan_runs (id INTEGER PRIMARY KEY, project TEXT NOT NULL, snapshot TEXT NOT NULL,
+             plans TEXT NOT NULL, narrative TEXT NOT NULL, why TEXT, done INTEGER NOT NULL DEFAULT 0,
+             created_at TEXT NOT NULL)"""],
 }
 
 

@@ -125,9 +125,40 @@ def _compete(db, paths, project: str) -> None:
             _download(f)
 
 
+def _plans(db, paths, project: str) -> None:
+    from kaiwos.plans.cli import execute
+
+    folder = ROOT / "input" / "project"
+    st.caption("Lấy bảng kê `input/project/bang_ke.xlsx` và giá vốn `input/project/gia_von.xlsx` (nếu có).")
+    use_llm = st.checkbox("Nhờ Claude viết cách viết hồ sơ (10 lượt gọi)", key="plan_llm")
+    if st.button("Lập và so phương án", icon=":material/account_tree:",
+                 disabled=not (folder / "bang_ke.xlsx").is_file()):
+        llm = None
+        if use_llm:
+            from kaiwos.llm import make_client
+
+            llm = make_client(settings())
+            llm.step, llm.project, llm.on_usage = "plans_run", project, db.add_llm_usage
+        with st.spinner("Đang lập phương án…"):
+            out = execute(db, llm, paths, project, folder / "bang_ke.xlsx", folder / "gia_von.xlsx")
+        if out["pending"]:
+            st.warning(out["pending"])
+            return
+        res = out["result"]
+        label = "Baseline tạm" if res["provisional"] else "Phương án nên chọn"
+        st.success(f"{out['plans']} phương án. {label}: {res['best'] or 'chưa có'}")
+        for w in out["snapshot"]["warnings"]:
+            st.warning(w)
+        for f in out["files"]:
+            _download(f)
+
+
 def render(db, paths, project: str) -> None:
-    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ"], default="Thiết bị", key="kho_kind")
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ", "Phương án"], default="Thiết bị", key="kho_kind")
     out = paths.project(project) / "B1_du_lieu"
+    if kind == "Phương án":
+        _plans(db, paths, project)
+        return
     if kind == "Đối thủ":
         _compete(db, paths, project)
         return

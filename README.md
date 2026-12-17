@@ -133,6 +133,15 @@ kaiwos compete report       # xuất lại file, không gọi Claude
 
 File ra: `B2_chien_luoc/Chien_luoc_canh_tranh.docx`, `So_sanh_doi_thu.xlsx`. Đòn nào không có sự kiện làm căn cứ thì ghi "Không dùng được". Tiêu chí đề nghị mà trong kho chỉ một hãng đáp ứng thì bị gắn cảnh báo hạn chế cạnh tranh.
 
+### Phương án hồ sơ thầu và giá
+
+```powershell
+kaiwos plans run             # lập và so tối đa 10 phương án (nhờ Claude viết cách viết hồ sơ)
+kaiwos plans run --no-llm    # không gọi Claude
+```
+
+Cần: bảng kê `input/project/bang_ke.xlsx`, datasheet trong kho, ma trận đối chiếu; giá vốn đặt ở `input/project/gia_von.xlsx` (cột "Giá vốn" cùng "Hạng mục" hoặc "Hãng" + "Model"). File ra: `Phuong_an_ho_so/`, `B3_gia/`. Bản nháp yêu cầu báo giá (`..._NHAP.docx`) mỗi hãng một file, không có giá vốn, lợi nhuận hay hãng khác; đọc lại trước khi gửi.
+
 ### Văn bản pháp luật
 
 ```powershell

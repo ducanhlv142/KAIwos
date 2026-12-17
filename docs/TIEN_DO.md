@@ -74,6 +74,17 @@ Annex 3 cũ với bản mới; dòng cảnh báo BCNCKT mới có ở file đố
 
 Chưa thử: chạy Claude thật (đăng nhập CLI hết hạn, lỗi 401), `compete search` trên mạng.
 
+## Giai đoạn 5 – Phương án hồ sơ thầu và giá (đã merge vào main ngày 17/12/2026)
+
+Đã xong:
+- Schema v7 `plan_runs` (khoá dữ liệu, chạy tiếp được). `plans/engine.py` lập, chấm, chọn bằng code; thang 45/25/20/10
+  trong `settings.yaml`; xếp hạng chỉ theo giá; thử đổi trọng số ±10.
+- `kaiwos plans run`; mục "Phương án" trên giao diện. File: `Phuong_an_ho_so/`, `B3_gia/`.
+
+Tự quyết: giá vốn lấy từ `input/project/gia_von.xlsx`; biên lợi nhuận 15%, sàn 8%; bản nháp báo giá mỗi hãng một file.
+Chưa làm: tự đọc phương pháp đánh giá trong HSMT (phải khai trong `settings.yaml`); chưa xét tương thích giữa thiết bị.
+Trên dữ liệu thật: chưa có datasheet và giá vốn nên chỉ ra ít phương án, đều chưa kết luận được.
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;
