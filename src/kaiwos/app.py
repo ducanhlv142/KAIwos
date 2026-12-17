@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from kaiwos import flow
 from kaiwos.config import ROOT, get_paths, settings
 from kaiwos.kho import ui as kho_ui
 from kaiwos.pricing import fx, records
@@ -60,6 +61,48 @@ def show_result(res) -> None:
         download(f"Tải {f.name}", f, key=f"dl_{res.agent}_{f}")
 
 
+def run_kind(choice: str, boq: Path | None, search: bool) -> None:
+    """Chạy một agent (hoặc cả ba) và hiện kết quả; dùng chung cho hai tab."""
+    try:
+        budget = parse_budget(st.session_state.get("budget", ""))
+        if boq is not None and not boq.is_file():
+            raise FileNotFoundError(f"Không tìm thấy bảng kê: {boq}")
+        kind = AGENTS[choice]
+        orch = get_orchestrator()
+        out = get_paths().project(project)
+        loading = st.empty()
+        loading.html(loading_html(f"{choice} đang chạy"))
+        try:
+            if kind == "agent1":
+                results, errors = [orch.run_agent1(project, boq_path=boq, manual_dir=ROOT / "input/manual",
+                                                   output_root=out, as_of=date.today(), search=search,
+                                                   raw_dir=get_paths().raw)], []
+            elif kind == "agent2":
+                results, errors = [orch.run_agent2(project, project_dir=ROOT / "input/project",
+                                                   company_dir=ROOT / "input/company", boq_path=boq,
+                                                   output_root=out)], []
+            elif kind == "agent3":
+                results, errors = [orch.run_agent3(project, boq_path=boq, budget=budget, output_root=out)], []
+            else:
+                results, errors = orch.run_all(project, project_dir=ROOT / "input/project",
+                                               company_dir=ROOT / "input/company", boq_path=boq,
+                                               manual_dir=ROOT / "input/manual", budget=budget, output_root=out,
+                                               search=search)
+        finally:
+            loading.empty()
+            st.caption(orch.llm.usage_summary())
+        for r in results:
+            with st.container(border=True):
+                st.markdown(f":material/check_circle: **{r.agent}**")
+                show_result(r)
+        for e in errors:
+            st.error(e, title="Một bước bị lỗi")
+    except (ValueError, FileNotFoundError) as e:
+        st.error(str(e))
+    except Exception as e:  # noqa: BLE001 - hiển thị lỗi thay vì làm sập giao diện
+        st.error(f"{type(e).__name__}: {e}", title="Lỗi khi chạy")
+
+
 # ---------------- thanh bên ----------------
 with st.sidebar:
     st.title("KAIwos", anchor=False)
@@ -86,10 +129,64 @@ with st.container(horizontal=True):
     st.metric("Đơn giá hạng mục", len(prices), border=True, help=f"{sum(p['status'] == 'DUNG_DUOC' for p in prices)} giá đủ thông tin để đưa vào thống kê")
     st.metric("Tài liệu đầu vào", sum(len(list_inputs(ROOT, g)) for g in INPUT_GROUPS.values()), border=True)
     st.metric("Bộ kết quả đã xuất", len(outs), border=True)
+    role, hsmt_title = flow.mode(db, project)
+    st.metric("Căn cứ", {"HSMT": "HSMT", "BCNCKT": "BCNCKT"}.get(role, "Chưa có"), border=True,
+              help=hsmt_title or "BCNCKT là phân tích sơ bộ; HSMT chỉ tính sau khi bạn xác nhận (kaiwos match confirm).")
+    base = flow.baseline(db, project)
+    st.metric("Baseline", base[0] + (" (tạm)" if base[2] else "") if base else "Chưa có", border=True,
+              help=base[1] if base else "Chạy bước Phương án hồ sơ để có baseline.")
+    used = flow.tokens(db, project)
+    st.metric("Token đã dùng", f"{used['total']:,}".replace(",", "."), border=True,
+              help=f"{used['calls']} lượt gọi Claude của dự án này; gồm cả đọc và ghi cache.")
 
-tab_run, tab_in, tab_data, tab_kho, tab_out = st.tabs([":material/radar: Chạy agent", ":material/upload_file: Dữ liệu đầu vào",
+tab_flow, tab_run, tab_in, tab_data, tab_kho, tab_out = st.tabs([":material/route: Luồng làm việc",
+                                              ":material/radar: Chạy agent", ":material/upload_file: Dữ liệu đầu vào",
                                               ":material/query_stats: Dữ liệu giá",
                                               ":material/inventory_2: Thiết bị & tiêu chuẩn", ":material/folder_open: Kết quả"])
+
+# ---------------- luồng làm việc ----------------
+with tab_flow:
+    st.caption("Làm lần lượt từ trên xuống. Mỗi bước có nút chạy riêng, file đã có và những điều còn chưa rõ.")
+    default = ROOT / "input" / "project" / "bang_ke.xlsx"
+    flow_boq = default if default.is_file() else (boq_candidates() or [None])[0]
+    flow_steps = flow.steps(db, project, get_paths().project(project))
+    for n, step in enumerate(flow_steps, 1):
+        with st.container(border=True):
+            head, badge = st.columns([5, 1], vertical_alignment="center")
+            head.markdown(f"**{n}. {step['title']}**")
+            badge.badge(step["status"], color="green" if step["status"] != "Chưa làm" else "gray")
+            key = step["key"]
+            if key in ("b1", "b2", "b3"):
+                kind = {"b1": "Agent 1 – Giá hợp đồng", "b2": "Agent 2 – Chiến lược", "b3": "Agent 3 – Bản chào"}[key]
+                if key == "b3" and flow_boq is None:
+                    st.info("Cần bảng kê khối lượng trong input/project.")
+                if st.button(f"Chạy {kind}", key=f"flow_{key}", icon=":material/play_arrow:",
+                             disabled=key == "b3" and flow_boq is None):
+                    run_kind(kind, flow_boq, False)
+                if key == "b2" and st.button("Phân tích đối thủ", key="flow_compete", icon=":material/groups:"):
+                    from kaiwos.compete.cli import analyse
+                    from kaiwos.llm import make_client
+
+                    llm = make_client(settings())
+                    llm.step, llm.project, llm.on_usage = "compete_run", project, db.add_llm_usage
+                    with st.spinner("Đang đọc file đối thủ và phân tích…"):
+                        for w in analyse(db, llm, get_paths(), project)[0]:
+                            st.warning(w)
+                    st.rerun()
+                if key == "b1":
+                    st.caption("Đọc yêu cầu và nạp datasheet: lệnh `kaiwos match read`, `kaiwos equipment ingest`.")
+            elif key == "plans":
+                kho_ui._plans(db, get_paths(), project)
+            else:
+                kho_ui._statement(db, get_paths(), project)
+            if step["files"]:
+                with st.expander(f"File đã có ({len(step['files'])})", icon=":material/folder_open:"):
+                    for f in step["files"]:
+                        download(f.name, f, key=f"flow_dl_{key}_{f}")
+            if step["unclear"]:
+                with st.expander(f"Còn chưa rõ ({len(step['unclear'])})", icon=":material/help:"):
+                    for line in step["unclear"]:
+                        st.markdown(f"- {line}")
 
 # ---------------- đầu vào ----------------
 with tab_in:
@@ -137,44 +234,7 @@ with tab_run:
                          help="Claude tìm đường dẫn công khai; KAIwos tải lại từng trang và đối chiếu trích dẫn.")
 
     if st.button("Chạy", type="primary", icon=":material/rocket_launch:", disabled=not choice, key="run_button"):
-        try:
-            budget = parse_budget(budget_text)
-            if boq is not None and not boq.is_file():
-                raise FileNotFoundError(f"Không tìm thấy bảng kê: {boq}")
-            kind = AGENTS[choice]
-            orch = get_orchestrator()
-            out = get_paths().project(project)
-            loading = st.empty()
-            loading.html(loading_html(f"{choice} đang chạy"))
-            try:
-                if kind == "agent1":
-                    results, errors = [orch.run_agent1(project, boq_path=boq, manual_dir=ROOT / "input/manual",
-                                                       output_root=out, as_of=date.today(), search=search,
-                                                       raw_dir=get_paths().raw)], []
-                elif kind == "agent2":
-                    results, errors = [orch.run_agent2(project, project_dir=ROOT / "input/project",
-                                                       company_dir=ROOT / "input/company", boq_path=boq,
-                                                       output_root=out)], []
-                elif kind == "agent3":
-                    results, errors = [orch.run_agent3(project, boq_path=boq, budget=budget, output_root=out)], []
-                else:
-                    results, errors = orch.run_all(project, project_dir=ROOT / "input/project",
-                                                   company_dir=ROOT / "input/company", boq_path=boq,
-                                                   manual_dir=ROOT / "input/manual", budget=budget, output_root=out,
-                                                   search=search)
-            finally:
-                loading.empty()
-                st.caption(orch.llm.usage_summary())
-            for r in results:
-                with st.container(border=True):
-                    st.markdown(f":material/check_circle: **{r.agent}**")
-                    show_result(r)
-            for e in errors:
-                st.error(e, title="Một bước bị lỗi")
-        except (ValueError, FileNotFoundError) as e:
-            st.error(str(e))
-        except Exception as e:  # noqa: BLE001 - hiển thị lỗi thay vì làm sập giao diện
-            st.error(f"{type(e).__name__}: {e}", title="Lỗi khi chạy")
+        run_kind(choice, boq, search)
 
 # ---------------- dữ liệu giá ----------------
 with tab_data:

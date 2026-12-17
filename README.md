@@ -1,166 +1,229 @@
 # KAIwos
 
-Hệ thống AI Agent chạy local hỗ trợ phòng dự án VTD (văn phòng Đà Nẵng) trong các gói thầu **AWOS** (Automated Weather Observing System) tại cảng hàng không Việt Nam. Dùng được cho mọi dự án AWOS; AWOS-04 (Đà Nẵng, Liên Khương, Cần Thơ, Vinh – VATM) là dự án đầu tiên.
+Trợ lý đấu thầu AWOS (hệ thống quan trắc khí tượng tự động tại cảng hàng không) cho phòng dự án VTD, văn phòng Đà Nẵng. Chạy ngay trên máy của bạn. Dự án đầu tiên là AWOS-04 (Đà Nẵng, Liên Khương, Cần Thơ, Vinh); dùng được cho các dự án AWOS khác.
 
-> Mọi kết quả là **tài liệu nội bộ do AI hỗ trợ soạn, cần người có thẩm quyền rà soát trước khi sử dụng**. Đặc tả đầy đủ nằm trong [CLAUDE.md](CLAUDE.md).
+> Mọi kết quả là **tài liệu nội bộ do AI hỗ trợ soạn, cần người có thẩm quyền rà soát trước khi sử dụng**. KAIwos không tự gửi email, không tự gửi yêu cầu báo giá, không tự nộp hồ sơ.
 
-## Ba agent
+## KAIwos làm được gì
 
-| Agent | Việc làm | File xuất |
+KAIwos đi theo năm bước, bước sau dùng kết quả của bước trước:
+
+| Bước | Việc làm | File chính |
 |---|---|---|
-| **Agent 1 – Giá hợp đồng** | Gom giá trúng thầu / hợp đồng AWOS 3 năm gần nhất từ file bạn nạp (và URL công khai), chuẩn hoá, thống kê, dựng bảng giá bám bảng kê khối lượng | `A1_Bang_gia_tham_chieu_AWOS.xlsx`, `A1_Bao_cao_tom_tat.docx` |
-| **Agent 2 – Chiến lược** | Đối chiếu yêu cầu gói thầu với văn bản pháp luật và hồ sơ năng lực VTD; chỉ đánh giá và đưa yêu cầu, không viết hồ sơ dự thầu | `A2_Danh_gia_va_chien_luoc.docx`, `A2_Checklist_tuan_thu.xlsx` |
-| **Agent 3 – Bản chào** | Sinh 3 phương án (tiết kiệm / cân bằng / kỹ thuật cao); giá do công thức Excel tính từ dữ liệu Agent 1, LLM chỉ viết phần nhận định | `A3_Ban_chao_da_phuong_an.xlsx`, `.docx` |
+| **B1 – Giá và dữ liệu thiết bị** | Gom giá hợp đồng AWOS 3 năm gần nhất; đọc datasheet thiết bị; đối chiếu từng yêu cầu kỹ thuật với thiết bị | `Chi_tiet_gia.xlsx`, `Kho_thiet_bi.xlsx`, `Ma_tran_dap_ung_ky_thuat.xlsx` |
+| **B2 – Chiến lược và đối thủ** | Đánh giá gói thầu theo pháp luật và năng lực VTD; phân tích đối thủ và các đòn cạnh tranh hợp pháp | `A2_Danh_gia_va_chien_luoc.docx`, `Chien_luoc_canh_tranh.docx` |
+| **B3 – Bản chào đa phương án** | Ba mức giá chào (tiết kiệm, cân bằng, kỹ thuật cao) bằng công thức Excel | `A3_Ban_chao_da_phuong_an.xlsx` |
+| **Phương án hồ sơ** | Lập tối đa 10 phương án (cấu hình, giá, cách cạnh tranh, cách viết hồ sơ), chấm điểm và chọn bằng code | `So_sanh_10_phuong_an.xlsx`, `Ho_so_10_phuong_an.docx`, `Gia_cho_Sales.xlsx` |
+| **Tuyên bố đáp ứng** | Điền vào mẫu của dự án cũ, từng dòng yêu cầu của HSMT | `Tuyen_bo_dap_ung_<dự án>_v01.docx` và file truy vết |
 
-Nguyên tắc xuyên suốt: **không bịa số liệu**. Mỗi dòng giá có nguồn, ngày truy cập, trích dẫn nguyên văn và mức tin cậy (Cao / Trung bình / Thấp); trích dẫn không tìm thấy trong nguồn bị hạ xuống "Thấp". Thiếu dữ liệu thì để trống và ghi "Cần báo giá hãng" / "Cần bổ sung".
+Nguyên tắc: **không bịa số liệu**. Mỗi con số có nguồn, trang và trích dẫn nguyên văn. Phép tính, đổi đơn vị, so ngưỡng, xếp hạng do chương trình làm; AI chỉ đọc tài liệu và viết lời nhận xét. Thiếu dữ liệu thì để trống và ghi rõ còn thiếu gì, không điền đại.
 
-## Cài đặt
+## Dự án này tốn nhiều token
 
-Yêu cầu: Windows/macOS/Linux, **Python 3.11–3.13** (chưa hỗ trợ 3.14), [uv](https://docs.astral.sh/uv/), tuỳ chọn Tesseract OCR (cho PDF scan, cần gói ngôn ngữ `vie`).
+KAIwos phải đọc tài liệu dài (BCNCKT, HSMT, datasheet) và có bước tìm nhiều vòng, nên **mỗi lần chạy dùng nhiều token**. Con số dưới đây đo thật từ cơ sở dữ liệu của dự án AWOS-04 (tính cả đọc và ghi bộ nhớ đệm):
+
+| Bước | Số lượt gọi Claude | Token | Ghi chú |
+|---|---|---|---|
+| Đọc BCNCKT, trích yêu cầu (`match read`) | 27 | khoảng 438.000 | Tốn nhất; 450 yêu cầu từ một bản BCNCKT dài |
+| Bóc lại đơn giá cũ (`price reextract`) | 7 | khoảng 156.000 | Chạy lại khi đổi prompt |
+
+Chưa đo được (chưa chạy thật): đọc datasheet, phân tích đối thủ, viết phần "cách viết hồ sơ" của 10 phương án (10 lượt gọi). Số token của từng lần chạy được in cuối lệnh, và giao diện có ô **Token đã dùng** của cả dự án.
+
+**Cách giảm:**
+- Đọc mỗi tài liệu **một lần**. Hệ thống nhớ đoạn đã đọc; chỉ dùng `--again` khi thật sự đổi prompt.
+- Chỉ nạp datasheet của thiết bị định chào, không nạp cả thư mục.
+- Chạy `kaiwos plans run --no-llm` khi chỉ cần điểm và giá (bỏ 10 lượt gọi viết lời).
+- Các lệnh xuất file (`... report`) không gọi Claude, chạy bao nhiêu lần cũng không tốn token.
+- Giới hạn mỗi lượt bằng `--max-chunks` rồi chạy lại để đọc tiếp.
+
+**Khi hết hạn mức hoặc bị ngắt giữa chừng:** chạy lại đúng lệnh cũ. Các bước đọc tài liệu và lập phương án nhớ chỗ đã làm, chỉ làm tiếp phần còn lại và in ra "mới đọc tới đâu". Nếu thấy lỗi `401` hay "token hết hạn", mở cửa sổ lệnh, gõ `claude`, rồi `/login`.
+
+## Cài đặt trên Windows
+
+Làm lần lượt từng lệnh trong PowerShell. Cần cài sẵn: **Python 3.13** (3.11 đến 3.13 đều được, 3.14 chưa hỗ trợ), **Git**, **uv** ([hướng dẫn](https://docs.astral.sh/uv/)) và **Claude Code** đã đăng nhập (mở `claude` được trong cửa sổ lệnh).
 
 ```powershell
 git clone https://github.com/ducanhlv142/KAIwos
+```
+
+```powershell
 cd KAIwos
+```
+
+```powershell
 uv venv --python 3.13
+```
+
+```powershell
 uv pip install -e ".[dev,ui]"
+```
+
+```powershell
 copy config\settings.example.yaml config\settings.yaml
+```
+
+```powershell
 copy config\sources.example.yaml config\sources.yaml
+```
+
+```powershell
 copy .env.example .env
 ```
 
-**Mô hình LLM** (chọn trong `config/settings.yaml`, mục `llm.backend`):
-- `claude_cli` (mặc định): dùng Claude Code đã đăng nhập trên máy, **không cần API key**. Cần lệnh `claude` chạy được trong terminal.
-- `anthropic_api`: điền `ANTHROPIC_API_KEY` trong `.env`.
-
-Lần đầu dùng kho văn bản pháp luật, mô hình embedding đa ngôn ngữ được tải vào `data/models`.
-
-Sau mỗi lệnh, KAIwos in số token đã dùng. Dự án đọc tài liệu dài nên **tốn nhiều token**.
-
-## Sử dụng
-
-### Giao diện web
+Kiểm tra cài đặt:
 
 ```powershell
-.venv\Scripts\streamlit run src/kaiwos/app.py
+.\.venv\Scripts\python -m pytest -q
 ```
 
-Bốn tab: **Dữ liệu đầu vào** (nạp file), **Chạy agent**, **Dữ liệu giá** (gói thầu đã thu thập), **Kết quả** (tải file đã xuất). Nhập tên dự án và giá gói thầu (nếu có) ở thanh bên.
+Cách dùng Claude được chọn trong `config\settings.yaml`, mục `llm.backend`: `claude_cli` (mặc định, dùng Claude Code đã đăng nhập, không cần API key) hoặc `anthropic_api` (điền `ANTHROPIC_API_KEY` trong `.env`). Đọc PDF scan cần thêm Tesseract OCR có gói ngôn ngữ `vie`.
+
+Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hình tìm kiếm đa ngôn ngữ được tải về máy.
+
+## Chuẩn bị file: bỏ gì vào đâu
+
+| Thư mục | Bỏ vào | Dùng cho |
+|---|---|---|
+| `input/project/` | BCNCKT (nên là PDF để có số trang), bảng kê khối lượng `bang_ke.xlsx`, HSMT khi có, file giá vốn `gia_von.xlsx` | Mọi bước |
+| `input/company/` | Hồ sơ năng lực VTD, đối tác liên danh | B2 |
+| `input/manual/` | File tự tải từ trang cần đăng nhập (kết quả lựa chọn nhà thầu, thông báo mời thầu, hợp đồng) | B1 |
+| `input/equipment/` | Datasheet, manual thiết bị định chào | B1 |
+| `input/standards/` | Tiêu chuẩn ICAO, WMO, ISO bạn có quyền dùng | B1 |
+| `input/competitors/` | Tài liệu về đối thủ | B2 |
+| `input/legal/` | Luật, nghị định, thông tư đã tải | B2 |
+| `input/templates/` | **Một** file `.docx` tuyên bố đáp ứng của dự án tương tự | Tuyên bố đáp ứng |
+
+File giá vốn `gia_von.xlsx` là một bảng có cột **Giá vốn** và cột **Hạng mục** (hoặc **Hãng** cùng **Model**). Thiếu file này, hệ thống chỉ ra tổng tạm tính và không tính lợi nhuận.
+
+Các thư mục `input/`, `output/` và file `.env` **không bao giờ được đưa lên Git**.
+
+## Chạy từng bước
+
+### Cách dễ nhất: giao diện web
+
+```powershell
+.\.venv\Scripts\streamlit run src\kaiwos\app.py
+```
+
+Trình duyệt mở trang KAIwos. Nhập tên dự án (và giá gói thầu nếu đã có) ở thanh bên. Hàng chỉ số phía trên cho biết: đang làm theo **BCNCKT** (phân tích sơ bộ) hay **HSMT**, **baseline** hiện tại, và số **token** đã dùng. Tab **Luồng làm việc** đi lần lượt năm bước từ trên xuống; mỗi bước có nút chạy riêng, trạng thái, file tải về và mục **Còn chưa rõ**. Các tab còn lại để nạp file, xem dữ liệu giá, kho thiết bị và các lượt kết quả cũ.
 
 ### Dòng lệnh
 
+Chạy theo thứ tự; lệnh nào cũng có thể chạy lại.
+
 ```powershell
-kaiwos run agent1 --project AWOS-04 --boq "Bang_ke.xlsx"      # giá hợp đồng + bảng giá
-kaiwos run agent1 --search --boq "Bang_ke.xlsx"               # tự tìm nguồn giá trên web rồi dựng bảng
-kaiwos run agent2 --project AWOS-04 --boq "Bang_ke.xlsx"      # đánh giá và chiến lược
-kaiwos run agent3 --project AWOS-04 --boq "Bang_ke.xlsx" --budget 12500000000
-kaiwos run all    --project AWOS-04 --boq "Bang_ke.xlsx"      # lần lượt cả ba
+kaiwos run agent1 --boq input\project\bang_ke.xlsx          # B1: giá hợp đồng và bảng giá
+kaiwos equipment ingest                                       # đọc datasheet trong input\equipment
+kaiwos match read input\project\BCNCKT.pdf                    # trích yêu cầu kỹ thuật, lập ma trận
+kaiwos run agent2 --boq input\project\bang_ke.xlsx           # B2: đánh giá và chiến lược
+kaiwos compete run                                            # B2: đối thủ và đòn cạnh tranh
+kaiwos run agent3 --boq input\project\bang_ke.xlsx           # B3: ba mức giá chào
+kaiwos plans run                                              # lập và so các phương án hồ sơ
+kaiwos plans approve PA01                                     # bạn duyệt một phương án
+kaiwos statement make                                         # Tuyên bố đáp ứng
 ```
 
-Kết quả nằm trong `output/<dự án>/YYYY-MM-DD_HHMM_<agent>/`. Các lượt chạy cũ ở `output/` vẫn hiện trong tab **Kết quả**.
+(Trong PowerShell, gõ `.\.venv\Scripts\kaiwos` thay cho `kaiwos` nếu chưa kích hoạt môi trường bằng `.\.venv\Scripts\Activate.ps1`.)
 
-### Dữ liệu lưu ở đâu
-
-Mọi dữ liệu hệ thống lưu nằm trong `output/` (đổi bằng `paths.output` trong `config/settings.yaml`):
-
-| Thư mục | Nội dung |
-|---|---|
-| `output/_he_thong/` | CSDL `kaiwos.db`, bản gốc trang web (`raw/`), kho tìm kiếm văn bản (`vectorstore/`), bản sao lưu (`sao_luu/`) |
-| `output/<dự án>/` | Kết quả của từng dự án |
-
-Sao lưu hoặc chuyển máy: chép cả `output/` và `input/`. Nếu máy còn thư mục `data/` kiểu cũ, lần chạy đầu KAIwos **sao chép** CSDL và bản gốc sang `output/_he_thong/`, kiểm tra số bản ghi, và giữ nguyên thư mục cũ. Khi cấu trúc CSDL thay đổi, KAIwos tự sao lưu trước khi nâng cấp.
-
-### Thư mục đầu vào
-
-| Thư mục | Nội dung |
-|---|---|
-| `input/project/` | BCNCKT, bảng kê khối lượng, HSMT, K0/K1 (đọc K0 trước) |
-| `input/company/` | Hồ sơ năng lực VTD / đối tác liên danh |
-| `input/legal/` | Văn bản pháp luật đã tải về (Luật Đấu thầu, nghị định, thông tư, quy định khí tượng hàng không) |
-| `input/manual/` | File tự tải từ trang cần đăng nhập (KQLCNT, TBMT, hợp đồng) – nguồn ưu tiên cao nhất |
-
-Các thư mục `input/`, `output/`, `data/` và `.env` **không được đưa lên Git** (đã có trong `.gitignore`).
-
-### Dữ liệu giá
-
-Một mức giá chỉ được đưa vào thống kê và đề xuất khi đủ: hãng hoặc model, phạm vi (cảm biến lẻ, bộ, trạm, hệ thống), có hay không gồm phụ kiện và lắp đặt, VAT, loại tiền, thời điểm, và trích dẫn khớp tài liệu. Thiếu thì ghi "Tham khảo" kèm câu hỏi trong `output/<dự án>/B1_du_lieu/Chi_tiet_gia.xlsx`. Chỉ gộp các giá cùng thiết bị, cùng phạm vi, cùng đơn vị, cùng cơ sở VAT.
+Khi có HSMT chính thức:
 
 ```powershell
-kaiwos price report                  # xuất Chi_tiet_gia.xlsx từ dữ liệu đang có
-kaiwos price reextract               # bóc lại đơn giá cũ từ bản gốc (gọi Claude, tốn token)
-kaiwos price research                # tìm thêm trên web cho giá có nguồn công khai (không gửi giá, tên dự án)
-kaiwos price rate show               # tỷ giá đang dùng
-kaiwos price rate set USD 26000 --note "theo HSMT"
-kaiwos price rate auto USD           # quay về tỷ giá Vietcombank
-```
-
-Giá ngoại tệ được quy đổi theo tỷ giá bán ra của Vietcombank tại thời điểm chạy; sửa tay được (lệnh trên hoặc tab **Dữ liệu giá**) và bản sửa tay được giữ.
-
-### Kho thiết bị và kho tiêu chuẩn
-
-Bỏ datasheet, manual vào `input/equipment/`, văn bản tiêu chuẩn vào `input/standards/` (hoặc nạp ở giao diện).
-
-```powershell
-kaiwos equipment ingest                      # đọc file mới (gọi Claude)
-kaiwos equipment search --vendor Vaisala --device "cảm biến gió"   # tải datasheet công khai rồi đọc
-kaiwos equipment find --model WS100 --name accuracy              # kèm file và số trang
-kaiwos standards ingest
-kaiwos standards find --device "cảm biến gió"
-kaiwos standards confirm "ICAO Doc 9837"     # chỉ chạy khi người có thẩm quyền đã kiểm tra phiên bản
-```
-
-Mỗi lượt đọc tối đa 20 đoạn (`--max-chunks`), chạy lại để đọc tiếp. File ra: `B1_du_lieu/Kho_thiet_bi.xlsx`, `Kho_tieu_chuan.xlsx`. Tài liệu có bản quyền (ICAO, ISO) không được tự tải, bạn tự nạp bản mình có quyền dùng.
-
-### Đối chiếu yêu cầu kỹ thuật
-
-```powershell
-kaiwos match read input/project/BCNCKT.pdf          # trích yêu cầu (gọi Claude), lập ma trận
-kaiwos match read input/project/HSMT.pdf --hsmt     # đọc HSMT
+kaiwos match read input\project\HSMT.pdf --hsmt     # đọc HSMT
 kaiwos match confirm HSMT.pdf                       # bạn xác nhận đây là HSMT chính thức
-kaiwos match report                                 # lập lại ma trận sau khi nạp thêm datasheet
+kaiwos plans run --fresh                            # lập lại phương án theo HSMT
 ```
 
-Claude chỉ trích yêu cầu; so ngưỡng và đổi đơn vị do code làm. "Đạt" luôn kèm trang datasheet; khác điều kiện đo hoặc không chắc thì ghi "Chưa rõ". Chưa xác nhận HSMT thì mọi file ghi "Phân tích sơ bộ theo BCNCKT". File ra: `B1_du_lieu/Ma_tran_dap_ung_ky_thuat.xlsx`, `Khac_biet_BCNCKT_HSMT.xlsx`. Nên dùng bản PDF để có số trang.
+Từ lúc xác nhận, mọi file bỏ nhãn "Phân tích sơ bộ theo BCNCKT". Khi đã có HSMT, **phương pháp chấm điểm phải khai đúng theo HSMT** (kèm trang) trong mục `plans.evaluation` của `config\settings.yaml`; chưa khai thì hệ thống không chấm và ghi "chưa chấm".
 
-### Đối thủ và phương án cạnh tranh
+## Đọc từng file kết quả
 
-Bỏ tài liệu về đối thủ vào `input/competitors/` (hoặc nạp ở giao diện).
+Kết quả của dự án nằm ở `output\<dự án>\`.
+
+| File | Đọc thế nào |
+|---|---|
+| `B1_du_lieu\Chi_tiet_gia.xlsx` | Từng mức giá với trạng thái "Dùng được / Tham khảo / Mâu thuẫn". Cột "Còn thiếu" nói cần hỏi gì thêm. Chỉ giá "Dùng được" mới vào phép tính |
+| `B1_du_lieu\Ma_tran_dap_ung_ky_thuat.xlsx` | Mỗi yêu cầu kỹ thuật so với từng model: Đạt, Không đạt, Có điều kiện, Chưa rõ. "Đạt" luôn kèm trang datasheet. Sheet `Con_chua_ro` là việc cần làm tiếp |
+| `B1_du_lieu\Kho_thiet_bi.xlsx`, `Kho_tieu_chuan.xlsx` | Thông số đã đọc từ datasheet và tiêu chuẩn, kèm file và số trang |
+| `B2_chien_luoc\Chien_luoc_canh_tranh.docx` | Các đòn cạnh tranh theo nhóm, mỗi đòn có căn cứ, lợi ích, rủi ro, bằng chứng cần nộp. Đòn không có căn cứ ghi "Không dùng được" |
+| `Phuong_an_ho_so\So_sanh_10_phuong_an.xlsx` | Điểm từng phương án, nhật ký so từng cặp, độ nhạy khi đổi trọng số, xếp hạng chỉ theo giá |
+| `Phuong_an_ho_so\Ho_so_10_phuong_an.docx` | Trang đầu là phương án nên chọn và lý do; sau đó mỗi phương án đủ cấu hình, giá, cách cạnh tranh, cách viết hồ sơ |
+| `B3_gia\Gia_cho_Sales.xlsx` | **Nội bộ.** Giá vốn, giá chào, giá sàn thương lượng, mục nào cắt được |
+| `B3_gia\Yeu_cau_bao_gia_NSX_..._NHAP.docx` | Bản nháp gửi nhà sản xuất, mỗi hãng một file; không có giá vốn, lợi nhuận hay hãng khác. Bạn đọc lại rồi tự gửi |
+| `B3_gia\Bao_cao_phuong_an_gia.docx` | Phương án rẻ nhất mà vẫn hợp lệ, chênh bao nhiêu so với baseline, báo giá nào cần xin trước |
+| `Tuyen_bo_dap_ung\Tuyen_bo_dap_ung_<dự án>_vNN.docx` | Mỗi lần chạy ra số phiên bản mới, không ghi đè. `_NHAP` trong tên là còn thiếu. Chỗ tô vàng **[CẦN BỔ SUNG: …]** là việc bạn phải điền |
+| `Tuyen_bo_dap_ung\..._truy_vet.xlsx` | Từng dòng: yêu cầu nguyên văn, model, trang datasheet, kết quả đối chiếu; sheet riêng cho dòng không đáp ứng |
+
+Mỗi file đều mở đầu bằng phần kết luận ngắn. Trước khi dùng, hãy xem sheet hoặc mục "Còn chưa rõ".
+
+**Phương án "tạm tính".** Khi kho thiết bị hoặc kho giá còn mỏng, mọi phương án đều thiếu dữ liệu. KAIwos vẫn đưa ra "baseline tạm" và liệt kê báo giá cần xin trước; baseline tạm **chưa phải kết luận**.
+
+## Dữ liệu lưu ở đâu
+
+| Thư mục | Nội dung |
+|---|---|
+| `output\_he_thong\kaiwos.db` | Cơ sở dữ liệu chính |
+| `output\_he_thong\raw\` | Bản gốc các trang web đã tải |
+| `output\_he_thong\vectorstore\` | Kho tìm kiếm văn bản pháp luật |
+| `output\_he_thong\sao_luu\` | Bản sao lưu tự động trước mỗi lần nâng cấp cơ sở dữ liệu |
+| `output\_kho\` | Kho thiết bị, tiêu chuẩn, đối thủ dùng chung các dự án |
+| `output\<dự án>\` | File kết quả của từng dự án |
+
+**Sao lưu và chuyển máy:** đóng KAIwos, chép cả hai thư mục `input\` và `output\` sang máy mới, rồi cài đặt như trên và chép đè vào. Khi cấu trúc dữ liệu đổi, KAIwos tự sao lưu rồi mới nâng cấp.
+
+## Lỗi thường gặp
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| `HTTP 401`, "token hết hạn" | Gõ `claude`, rồi `/login`; chạy lại lệnh cũ, hệ thống làm tiếp chỗ dở |
+| Lệnh báo thiếu HSMT, phương án được duyệt hoặc file mẫu | Làm đúng việc được nêu rồi chạy lại; mỗi thứ thiếu được liệt kê riêng |
+| "Chưa chắc cột của mẫu" khi lập Tuyên bố đáp ứng | Xem danh sách cột lệnh in ra, xác nhận bằng `--cot "1=stt,2=yeu_cau,3=chao,4=model,5=ket_qua"` |
+| Ma trận toàn "Chưa rõ" | Kho thiết bị chưa có datasheet: nạp bằng `kaiwos equipment ingest` |
+| Mọi phương án đều "tạm tính" | Thiếu giá hoặc yêu cầu còn chưa rõ: xem mục "Còn chưa rõ" của bước Phương án hồ sơ |
+| Trang web báo cần đăng nhập, captcha, lỗi 403 | KAIwos không vượt qua. Tự tải file về, bỏ vào `input\manual\` |
+| Trình duyệt hỏi nơi lưu hàng loạt file | Chỉ tải khi bấm nút; nếu trình quản lý tải (IDM) vẫn hỏi, tắt chức năng bắt tải trên trang này |
+| Python 3.14 không cài được | Dùng Python 3.13 (`uv venv --python 3.13`) |
+
+## Những gì đã thử trên dữ liệu thật
+
+| Phần | Tình trạng |
+|---|---|
+| Giá hợp đồng, bảng giá, tỷ giá | Đã chạy thật. Kho giá còn mỏng: 23 mức giá, chưa mức nào đủ điều kiện dùng trong phép tính |
+| Đọc BCNCKT AWOS-04 | Đã chạy thật (450 yêu cầu); khoảng một phần ba trích dẫn chưa khớp nguyên văn |
+| Đối chiếu yêu cầu với thiết bị | Chạy được nhưng toàn "Chưa rõ" vì chưa nạp datasheet |
+| Đối thủ, đòn cạnh tranh | Mới thử bằng dữ liệu giả lập; chưa chạy phân tích thật |
+| Phương án hồ sơ và giá | Đã chạy trên bảng kê thật nhưng chỉ ra 1 phương án chưa kết luận (thiếu datasheet, giá vốn) |
+| Tuyên bố đáp ứng | Mới thử bằng mẫu giả lập (đã mở bằng Word xem bố cục); chưa có HSMT và mẫu thật |
+
+## Giới hạn hiện tại
+
+- Danh sách yêu cầu do AI trích từ tài liệu: có thể sót hoặc trích sai chỗ. Đối chiếu số dòng với HSMT trước khi nộp.
+- PDF scan được OCR nhưng số và mã hiệu vẫn cần đối chiếu bản gốc.
+- Chưa kiểm tra tương thích giữa các thiết bị trong một phương án; cần người kỹ thuật xét.
+- Danh mục văn bản pháp luật và tiêu chuẩn chưa có mục nào được người có thẩm quyền xác nhận hiệu lực.
+- Tên riêng của dự án cũ trong mẫu Tuyên bố đáp ứng chỉ được tự nhận khi có nhãn "Dự án", "Gói thầu", số hợp đồng hoặc model trong bảng; tên khác khai thêm trong file `.yaml` cùng tên với mẫu (`cu: ["..."]`), và vẫn phải đọc lại toàn bộ.
+
+---
+
+## Phần dành cho người phát triển
+
+### Các lệnh khác
 
 ```powershell
-kaiwos compete run          # đọc file mới, phân tích, xuất file (gọi Claude)
-kaiwos compete search       # tìm thông tin công khai về các đối thủ đã biết
-kaiwos compete report       # xuất lại file, không gọi Claude
+kaiwos price report | reextract | research     # dữ liệu giá
+kaiwos price rate show | set USD 26000 --note "theo HSMT" | auto USD
+kaiwos equipment search --vendor Vaisala --device "cảm biến gió"   # tải datasheet công khai rồi đọc
+kaiwos equipment find --model WS100 --name accuracy
+kaiwos standards ingest | find | confirm "ICAO Doc 9837"
+kaiwos compete search | report
+kaiwos match report                            # lập lại ma trận, không gọi Claude
+kaiwos legal ingest | check
 ```
 
-File ra: `B2_chien_luoc/Chien_luoc_canh_tranh.docx`, `So_sanh_doi_thu.xlsx`. Đòn nào không có sự kiện làm căn cứ thì ghi "Không dùng được". Tiêu chí đề nghị mà trong kho chỉ một hãng đáp ứng thì bị gắn cảnh báo hạn chế cạnh tranh.
+Giá ngoại tệ quy đổi theo tỷ giá bán ra của Vietcombank lúc chạy; sửa tay được và bản sửa được giữ. Văn bản pháp luật chỉ được dùng làm căn cứ khi người có thẩm quyền đã xác nhận hiệu lực; chưa xác nhận thì kết luận ghi "CẦN KIỂM TRA". Tài liệu có bản quyền (ICAO, ISO) không được tự tải, bạn tự nạp.
 
-### Phương án hồ sơ thầu và giá
+### Về nguồn dữ liệu web
 
-```powershell
-kaiwos plans run             # lập và so tối đa 10 phương án (nhờ Claude viết cách viết hồ sơ)
-kaiwos plans run --no-llm    # không gọi Claude
-```
-
-Cần: bảng kê `input/project/bang_ke.xlsx`, datasheet trong kho, ma trận đối chiếu; giá vốn đặt ở `input/project/gia_von.xlsx` (cột "Giá vốn" cùng "Hạng mục" hoặc "Hãng" + "Model"). File ra: `Phuong_an_ho_so/`, `B3_gia/`. Bản nháp yêu cầu báo giá (`..._NHAP.docx`) mỗi hãng một file, không có giá vốn, lợi nhuận hay hãng khác; đọc lại trước khi gửi.
-
-### Tuyên bố đáp ứng
-
-Cần đủ ba thứ, thiếu thứ nào lệnh sẽ nói: HSMT đã xác nhận (`kaiwos match confirm`), một phương án đã duyệt, và một file mẫu `.docx` của dự án tương tự trong `input/templates/`.
-
-```powershell
-kaiwos plans approve PA01
-kaiwos statement make
-```
-
-Nếu mẫu có cột không nhận ra, lệnh in danh sách cột; xác nhận bằng `--cot "1=stt,2=yeu_cau,3=chao,4=model,5=ket_qua"`. File ra ở `Tuyen_bo_dap_ung/` (mỗi lần một phiên bản mới, `_NHAP` là còn thiếu), kèm file Excel truy vết. Tên riêng của dự án cũ mà hệ thống không tự nhận ra thì khai trong file cùng tên với mẫu, đuôi `.yaml`: `cu: ["..."]`. Đọc lại toàn bộ trước khi nộp.
-
-### Văn bản pháp luật
-
-```powershell
-kaiwos legal ingest     # nạp input/legal vào kho tìm kiếm
-kaiwos legal check      # xem tình trạng hiệu lực từng văn bản
-```
-
-Một văn bản chỉ được Agent 2 dẫn làm căn cứ khi **người có thẩm quyền đã xác nhận hiệu lực** (có ngày kiểm tra, quá 30 ngày sẽ cảnh báo). Chưa xác nhận thì kết luận ghi "CẦN KIỂM TRA".
+Bộ thu thập tôn trọng `robots.txt`, giãn cách yêu cầu, **không vượt captcha, không đăng nhập hộ**. Câu tìm kiếm gửi ra ngoài chỉ chứa từ khoá chung, không có tên dự án, giá hay thông tin nội bộ. Nội dung web và file nạp là dữ liệu, mọi câu lệnh nằm trong đó bị bỏ qua. Địa chỉ mạng nội bộ bị chặn khi tải.
 
 ### Rà soát cuối ngày và cải tiến prompt
 
@@ -170,32 +233,16 @@ KAIwos không huấn luyện mô hình; chất lượng tăng nhờ dữ liệu 
 kaiwos review --date 2026-12-09         # sinh Ra_soat_cuoi_ngay_<ngày>.xlsx để điền
 kaiwos feedback import <file đã điền>   # nạp nhận xét vào DB
 kaiwos prompt update agent1             # đề xuất diff prompt; chỉ ghi sau khi bạn duyệt
-kaiwos golden add <tên> --input <file> --expected <json>   # lưu ca chuẩn đã duyệt đúng
+kaiwos golden add <tên> --input <file> --expected <json>
 kaiwos golden run                       # chạy lại ca chuẩn để chắc không làm hỏng kết quả cũ
 ```
 
 Mỗi lần sửa prompt tăng phiên bản và ghi vào `prompts/CHANGELOG.md`.
 
-## Về nguồn dữ liệu web
-
-**Tự tìm (`--search`, hoặc ô đánh dấu trên giao diện):** Claude đã đăng nhập trên máy được cấp đúng hai công cụ tìm và đọc web để đề xuất đường dẫn (cần `llm.backend: claude_cli`, mất vài phút). KAIwos tự tải lại từng trang, lưu bản gốc vào `data/raw/` rồi mới trích số liệu có đối chiếu nguyên văn. Câu lệnh gửi đi chỉ chứa từ khoá chung, không có tên dự án hay dữ liệu nội bộ. Báo chí và trang tổng hợp được xếp tối đa "Trung bình". Gói chưa rõ ngày phê duyệt không vào Bảng A và được liệt kê trong cảnh báo.
-
-Bộ thu thập tôn trọng `robots.txt`, giãn cách yêu cầu, và **không vượt captcha, không đăng nhập hộ**. Trang cần đăng nhập, captcha, lỗi 401/403/429 hoặc cần JavaScript sẽ được ghi vào sheet "Nguồn không truy cập được"; hãy tự tải file về và thả vào `input/manual/`.
-
-## Giới hạn hiện tại
-
-- Kho giá còn mỏng: mỗi hạng mục có ít mẫu thì ba phương án của Agent 3 gần như trùng giá; hạng mục chưa có mẫu không được tính vào tổng.
-- PDF scan được OCR (tự xoay trang bảng nằm ngang, đọc thêm một lượt sau khi xoá đường kẻ), nhưng số và mã hiệu đọc từ bản scan vẫn cần đối chiếu bản gốc.
-- Bảng C ghép đơn giá theo loại thiết bị khi tên không giống nhau; cần xác nhận tương đương cấu hình và tình trạng VAT ghi ở cột căn cứ.
-- Danh mục văn bản pháp luật (`config/legal_registry.yaml`) chưa có văn bản nào được xác nhận hiệu lực.
-- AWOS-04 chưa có HSMT nên chưa có giá gói thầu; nhập ở thanh bên hoặc `--budget` khi có.
-- File Excel/Word xuất ra đã kiểm tra bằng thư viện đọc lại, chưa mở bằng Excel/Word thật.
-- Ba phương án Agent 3 hiện khác nhau ở mức giá tham chiếu (thấp / trung vị / cao); khác biệt cấu hình thiết bị mới là mô tả định tính cần xác nhận kỹ thuật.
-
-## Phát triển
+### Cấu trúc và kiểm thử
 
 ```powershell
-.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python -m pytest -q
 ```
 
-Cấu trúc: `src/kaiwos/{readers,writers,db,agents,collectors,legal,pricing,review,llm}`, `prompts/` (prompt từng agent, có phiên bản), `config/`, `tests/`. Mỗi bước phát triển nằm trên nhánh `feat/<tên>`, test pass mới merge vào `main`.
+Mã nguồn ở `src/kaiwos/` (`agents`, `collectors`, `readers`, `writers`, `pricing`, `kho`, `match`, `compete`, `plans`, `statement`, `flow`, `legal`, `review`, `db`, `llm`), prompt có phiên bản ở `prompts/`, cấu hình ở `config/`, test ở `tests/`. Tiến độ từng giai đoạn: `docs/TIEN_DO.md`. Mỗi giai đoạn nằm trên nhánh `feat/<tên>`, test pass mới merge vào `main`.
