@@ -64,6 +64,16 @@ Bản trích đó dùng prompt cũ (coi đơn vị, tên đại lượng là đi
 Còn mở: điều kiện đo tiếng Việt/tiếng Anh không tự khớp (ra "Chưa rõ" để người quyết); chưa nối điều khoản
 Annex 3 cũ với bản mới; dòng cảnh báo BCNCKT mới có ở file đối chiếu, chưa thêm vào file của Agent 1–3.
 
+## Giai đoạn 4 – Đối thủ và phương án cạnh tranh (đã merge vào main ngày 17/12/2026)
+
+Đã xong:
+- Schema v6: `competitor_facts`, `tactics`, `b2_notes`. Sự kiện lấy từ gói thầu đã thu thập, file nạp, web công khai.
+- Code tính mức giảm giá, kiểm căn cứ từng đòn, đếm số hãng đáp ứng tiêu chí đề nghị; đủ 8 nhóm đòn.
+- `kaiwos compete run | search | report`; mục "Đối thủ" trong tab Thiết bị & tiêu chuẩn.
+- Sửa: chỉ tải đường dẫn tới máy chủ công khai (kho và tìm bổ sung giá).
+
+Chưa thử: chạy Claude thật (đăng nhập CLI hết hạn, lỗi 401), `compete search` trên mạng.
+
 ## Còn mở
 
 - 8 lỗi ở mục 3 của đặc tả: đã đọc code xác nhận; lỗi 8 đã sửa ở Giai đoạn 0. Lỗi 1, 2, 3, 6 thuộc Giai đoạn 1;
