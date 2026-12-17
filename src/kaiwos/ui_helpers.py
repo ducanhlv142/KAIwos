@@ -11,6 +11,7 @@ INPUT_GROUPS = {
     "Văn bản pháp luật": "legal",
     "Thiết bị (datasheet, manual)": "equipment",
     "Tiêu chuẩn": "standards",
+    "Đối thủ": "competitors",
     "File tự tải (KQLCNT, TBMT, hợp đồng)": "manual",
 }
 ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xls", ".csv", ".md", ".txt", ".html", ".htm", ".zip"}

@@ -362,6 +362,10 @@ from kaiwos.match.cli import match_app  # noqa: E402
 
 app.add_typer(match_app, name="match")
 
+from kaiwos.compete.cli import compete_app  # noqa: E402
+
+app.add_typer(compete_app, name="compete")
+
 legal_app = typer.Typer(help="Kho văn bản pháp luật")
 app.add_typer(legal_app, name="legal")
 

@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kaiwos.collectors.discover import public_url
 from kaiwos.collectors.web import fetch_page, make_http_client
 from kaiwos.db import Database
 from kaiwos.llm import LLMClient
@@ -35,7 +36,7 @@ def _in(host: str, domains) -> bool:
 def _collect(db, llm, prompt, kho_dir, allowed, client, delay, limit) -> tuple[list[Path], list[str], dict]:
     """(file đã tải, đường dẫn bị chặn kèm lý do, {file: URL})."""
     data = llm.complete_json_research(prompt)
-    urls = [u for u in (data or {}).get("urls", []) if str(u).startswith(("http://", "https://"))][:limit]
+    urls = [u for u in (data or {}).get("urls", []) if public_url(str(u))][:limit]
     own = client is None
     client = client or make_http_client()
     got, blocked, where = [], [], {}

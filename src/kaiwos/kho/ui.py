@@ -93,9 +93,44 @@ def _match(db, out: Path, project: str) -> None:
             _download(f)
 
 
+def _compete(db, paths, project: str) -> None:
+    from kaiwos.compete import analysis, facts
+    from kaiwos.compete import report as cr
+    from kaiwos.compete.cli import analyse
+
+    st.caption("Nạp tài liệu về đối thủ ở tab Dữ liệu đầu vào (loại “Đối thủ”).")
+    if st.button("Phân tích đối thủ (gọi Claude)", icon=":material/swords:"):
+        from kaiwos.llm import make_client
+
+        llm = make_client(settings())
+        llm.step, llm.project, llm.on_usage = "compete_run", project, db.add_llm_usage
+        with st.spinner("Đang phân tích…"):
+            warnings, _ = analyse(db, llm, paths, project)
+        st.success(f"Đã phân tích. {llm.usage_summary()}")
+        for x in warnings:
+            st.warning(x)
+    rows = analysis.tactics(db, project)
+    all_facts = facts.all_facts(db, project)
+    if all_facts:
+        st.dataframe(pd.DataFrame([{"Mã": f["id"], "Đối thủ": f["competitor"], "Loại": f["kind"], "Sự kiện": f["content"]}
+                                   for f in all_facts]), hide_index=True, alt="Sự kiện về đối thủ")
+    if not rows:
+        st.info("Chưa phân tích đối thủ.", icon=":material/info:")
+        return
+    st.dataframe(pd.DataFrame([{"Nhóm": r["grp"], "Nội dung": r["title"], "Dùng được": "Có" if r["usable"] else "Không",
+                                "Cảnh báo / lý do": r["flag"]} for r in rows]),
+                 hide_index=True, alt="Các đòn cạnh tranh")
+    if st.button("Lập file Word và Excel", icon=":material/table_view:"):
+        for f in cr.write_all(paths.project(project) / "B2_chien_luoc", db, project):
+            _download(f)
+
+
 def render(db, paths, project: str) -> None:
-    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu"], default="Thiết bị", key="kho_kind")
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ"], default="Thiết bị", key="kho_kind")
     out = paths.project(project) / "B1_du_lieu"
+    if kind == "Đối thủ":
+        _compete(db, paths, project)
+        return
     if kind == "Đối chiếu":
         _match(db, out, project)
         return

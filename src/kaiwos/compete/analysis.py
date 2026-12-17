@@ -1,0 +1,138 @@
+"""Đòn cạnh tranh và tiêu chí đề nghị. LLM đề xuất; code kiểm căn cứ và đếm số hãng đáp ứng."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+from kaiwos.compete import facts
+from kaiwos.db import Database
+from kaiwos.kho import equipment, standards
+from kaiwos.legal import Registry
+from kaiwos.llm import LLMClient, LLMError
+from kaiwos.match import compare
+from kaiwos.match import report as match_report
+
+GROUPS = ["Làm nổi điểm mạnh", "Đánh vào điểm yếu đối thủ", "Giá", "Cấu hình", "Liên danh, thầu phụ", "Dịch vụ",
+          "Góp ý, làm rõ HSMT", "Sau mở thầu"]
+COMPANY_CHARS = 30000
+MAX_MATRIX_LINES = 150
+
+
+def _context(db: Database, project: str, company: str) -> tuple[str, dict[str, str], list[str]]:
+    """(dữ liệu gửi LLM, {mã F: nội dung}, cảnh báo)."""
+    warnings, lines = [], {}
+    for f in facts.all_facts(db, project):
+        note = "" if f["verified"] else " (chưa kiểm chứng được)"
+        lines[f["id"]] = f"{f['competitor']} – {f['kind']}: {f['content']}{note}"
+    n = len(lines)
+    _, _, rows = match_report.matrix(db, project)
+    known = [r for r in rows if r["result"] != "CHUA_RO"]
+    for r in known[:MAX_MATRIX_LINES]:
+        n += 1
+        lines[f"F{n}"] = f"Đối chiếu kỹ thuật: {r['model']} {r['result_vi']} yêu cầu {r['code']} ({r['requirement'][:120]})"
+    if len(known) > MAX_MATRIX_LINES:
+        warnings.append(f"Ma trận có {len(known)} dòng đã kết luận, chỉ gửi {MAX_MATRIX_LINES} dòng đầu.")
+    if not known:
+        warnings.append("Ma trận kỹ thuật chưa có dòng nào kết luận được (thiếu datasheet hoặc chưa đọc BCNCKT).")
+    if company:
+        n += 1
+        if len(company) > COMPANY_CHARS:
+            warnings.append(f"Hồ sơ năng lực dài {len(company):,} ký tự, chỉ gửi {COMPANY_CHARS:,} ký tự đầu.")
+        lines[f"F{n}"] = "Hồ sơ năng lực VTD:\n" + company[:COMPANY_CHARS]
+    else:
+        warnings.append("Chưa có hồ sơ năng lực công ty (input/company/).")
+    device_types = sorted({r["device_type"] for r in rows})
+    text = ("NHÓM ĐÒN: " + "; ".join(GROUPS) + "\nNHÓM YÊU CẦU: " + "; ".join(device_types)
+            + "\nTIÊU CHUẨN ĐƯỢC VIỆN DẪN: " + "; ".join(d["doc_no"] for d in Registry(standards.REGISTRY_PATH).docs.values())
+            + "\n\n=== SỰ KIỆN ===\n" + "\n".join(f"[{k}] {v}" for k, v in lines.items()))
+    return text, lines, warnings
+
+
+def vendors_meeting(db: Database, device_type: str, conditions: list[dict]) -> int:
+    """Số HÃNG trong kho có ít nhất một model đạt mọi điều kiện đề nghị."""
+    models: dict[tuple, list] = {}
+    for p in equipment.find(db):
+        if p["device_type"] == device_type and p["vendor"] and p["model"]:
+            models.setdefault((p["vendor"], p["model"], p["version"]), []).append(p)
+    ok = {k[0].strip().lower() for k, params in models.items() if conditions and
+          compare.combine("VÀ", [compare.check(c, params) for c in conditions]) in ("DAT", "CO_DIEU_KIEN")}
+    return len(ok)
+
+
+def _criterion(db: Database, c: dict, registry: Registry) -> dict:
+    flags = []
+    if not str(c.get("reason") or "").strip():
+        flags.append("Thiếu lý do vận hành/an toàn")
+    if not standards.registry_entry(registry, c.get("standard")):
+        flags.append("Chưa rõ tiêu chuẩn viện dẫn (không có trong danh mục tiêu chuẩn)")
+    n = vendors_meeting(db, c.get("device_type") or "", [x for x in c.get("conditions") or [] if isinstance(x, dict)])
+    if n == 1:
+        flags.append("CẢNH BÁO hạn chế cạnh tranh: chỉ một hãng trong kho đáp ứng – chuyển pháp chế xem, "
+                     "không đưa vào phương án nào")
+    elif n == 0:
+        flags.append("Chưa xác định được hãng nào đáp ứng (kho thiếu datasheet) – chưa dùng")
+    need = "; ".join(" ".join(str(x.get(k)) for k in ("param", "op", "value", "value_max", "unit") if x.get(k))
+                     for x in c.get("conditions") or [] if isinstance(x, dict))
+    return {"kind": "tieu_chi", "grp": "Góp ý, làm rõ HSMT", "competitor": "chung",
+            "title": f"{c.get('title')} ({need})", "basis": [str(c.get("standard") or "")],
+            "benefit": str(c.get("reason") or ""), "risk": "", "evidence_needed": "Datasheet của các hãng đáp ứng",
+            "actions": "Đề nghị bổ sung đúng thủ tục và thời hạn làm rõ HSMT", "vendors": n,
+            "usable": int(not flags), "flag": "; ".join(flags)}
+
+
+def run(db: Database, llm: LLMClient, project: str, *, company: str, system: str) -> list[str]:
+    context, known, warnings = _context(db, project, company)
+    data = llm.complete_json(context, system=system, max_tokens=16000)
+    if not isinstance(data, dict):
+        raise LLMError("LLM không trả về object JSON")
+    rows = []
+    for t in data.get("tactics") or []:
+        if not isinstance(t, dict) or t.get("group") not in GROUPS or not t.get("title"):
+            continue
+        basis = [b for b in t.get("basis") or [] if b in known]
+        rows.append({"kind": "don", "grp": t["group"], "competitor": t.get("competitor") or "chung",
+                     "title": str(t["title"]), "basis": basis, "vendors": None,
+                     **{k: str(t.get(k) or "") for k in ("benefit", "risk", "evidence_needed", "actions")},
+                     "usable": int(bool(basis)), "flag": "" if basis else "Chưa có căn cứ – chưa đưa vào phương án"})
+    registry = Registry(standards.REGISTRY_PATH)
+    rows += [_criterion(db, c, registry) for c in data.get("criteria") or [] if isinstance(c, dict) and c.get("title")]
+    why = {u.get("group"): u.get("why") for u in data.get("unused_groups") or [] if isinstance(u, dict)}
+    for g in GROUPS:
+        if not any(r["grp"] == g for r in rows):
+            rows.append({"kind": "khong_dung", "grp": g, "competitor": "", "title": "Chưa dùng được", "basis": [],
+                         "benefit": "", "risk": "", "evidence_needed": "", "actions": "", "vendors": None, "usable": 0,
+                         "flag": str(why.get(g) or "Chưa đủ dữ liệu để đề xuất")})
+    groups = [{**{k: str(x.get(k) or "") for k in ("device_type", "stronger", "weaker", "competitor_gap")},
+               "basis": [b for b in x.get("basis") or [] if b in known]}
+              for x in data.get("groups") or [] if isinstance(x, dict) and x.get("device_type")]
+
+    now = datetime.now().isoformat(timespec="seconds")
+    with db._tx() as c:
+        c.execute("DELETE FROM tactics WHERE project=?", (project,))
+        for r in rows:
+            c.execute("INSERT INTO tactics(project,kind,grp,competitor,title,basis,benefit,risk,evidence_needed,actions,"
+                      "vendors,usable,flag,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (project, r["kind"], r["grp"], r["competitor"], r["title"],
+                       json.dumps(r["basis"], ensure_ascii=False), r["benefit"], r["risk"], r["evidence_needed"],
+                       r["actions"], r["vendors"], r["usable"], r["flag"], now))
+        c.execute("INSERT OR REPLACE INTO b2_notes(project,facts,groups,warnings,created_at) VALUES (?,?,?,?,?)",
+                  (project, json.dumps(known, ensure_ascii=False), json.dumps(groups, ensure_ascii=False),
+                   json.dumps(warnings, ensure_ascii=False), now))
+    return warnings
+
+
+def tactics(db: Database, project: str) -> list[dict]:
+    out = []
+    for r in db.conn.execute("SELECT * FROM tactics WHERE project=? ORDER BY id", (project,)):
+        d = dict(r)
+        d["basis"] = json.loads(d["basis"])
+        out.append(d)
+    return out
+
+
+def notes(db: Database, project: str) -> dict:
+    """Sự kiện, nhận định theo nhóm yêu cầu và cảnh báo của lần phân tích gần nhất."""
+    r = db.conn.execute("SELECT * FROM b2_notes WHERE project=?", (project,)).fetchone()
+    if not r:
+        return {"facts": {}, "groups": [], "warnings": []}
+    return {k: json.loads(r[k]) for k in ("facts", "groups", "warnings")}

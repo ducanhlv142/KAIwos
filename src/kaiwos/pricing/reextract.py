@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from kaiwos.agents.extract import extract_records
+from kaiwos.collectors.discover import public_url
 from kaiwos.collectors.manual import _flat_text
 from kaiwos.db import Database
 from kaiwos.llm import LLMClient, LLMError
@@ -131,7 +132,7 @@ def research(db: Database, llm: LLMClient, project: str, raw_dir: str | Path, ro
                 except LLMError as e:
                     rep.errors.append(f"{src['url']}: {e}")
                     break
-                urls = [u for u in (data or {}).get("urls", []) if str(u).startswith("http") and u not in seen][:5]
+                urls = [u for u in (data or {}).get("urls", []) if public_url(str(u)) and u not in seen][:5]
                 seen.update(urls)
                 found = []
                 for i, url in enumerate(urls):

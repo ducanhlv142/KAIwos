@@ -53,6 +53,15 @@ MIGRATIONS: dict[int, list[str]] = {
         """CREATE TABLE requirements (id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES requirement_docs(id),
              code TEXT NOT NULL, item TEXT, device_type TEXT, requirement TEXT NOT NULL, quote TEXT, page INTEGER,
              line INTEGER, logic TEXT NOT NULL, conditions TEXT NOT NULL)"""],
+    # B2: sự kiện đối thủ, đòn cạnh tranh
+    6: ["""CREATE TABLE competitor_facts (id INTEGER PRIMARY KEY, project TEXT NOT NULL,
+             document_id INTEGER NOT NULL REFERENCES documents(id), competitor TEXT NOT NULL, kind TEXT NOT NULL,
+             content TEXT NOT NULL, quote TEXT, page INTEGER, created_at TEXT NOT NULL)""",
+        """CREATE TABLE tactics (id INTEGER PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, grp TEXT NOT NULL,
+             competitor TEXT, title TEXT NOT NULL, basis TEXT NOT NULL, benefit TEXT, risk TEXT, evidence_needed TEXT,
+             actions TEXT, vendors INTEGER, usable INTEGER NOT NULL, flag TEXT, created_at TEXT NOT NULL)""",
+        """CREATE TABLE b2_notes (project TEXT PRIMARY KEY, facts TEXT NOT NULL, groups TEXT NOT NULL,
+             warnings TEXT NOT NULL, created_at TEXT NOT NULL)"""],
 }
 
 

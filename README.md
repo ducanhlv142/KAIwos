@@ -121,6 +121,18 @@ kaiwos match report                                 # lập lại ma trận sau 
 
 Claude chỉ trích yêu cầu; so ngưỡng và đổi đơn vị do code làm. "Đạt" luôn kèm trang datasheet; khác điều kiện đo hoặc không chắc thì ghi "Chưa rõ". Chưa xác nhận HSMT thì mọi file ghi "Phân tích sơ bộ theo BCNCKT". File ra: `B1_du_lieu/Ma_tran_dap_ung_ky_thuat.xlsx`, `Khac_biet_BCNCKT_HSMT.xlsx`. Nên dùng bản PDF để có số trang.
 
+### Đối thủ và phương án cạnh tranh
+
+Bỏ tài liệu về đối thủ vào `input/competitors/` (hoặc nạp ở giao diện).
+
+```powershell
+kaiwos compete run          # đọc file mới, phân tích, xuất file (gọi Claude)
+kaiwos compete search       # tìm thông tin công khai về các đối thủ đã biết
+kaiwos compete report       # xuất lại file, không gọi Claude
+```
+
+File ra: `B2_chien_luoc/Chien_luoc_canh_tranh.docx`, `So_sanh_doi_thu.xlsx`. Đòn nào không có sự kiện làm căn cứ thì ghi "Không dùng được". Tiêu chí đề nghị mà trong kho chỉ một hãng đáp ứng thì bị gắn cảnh báo hạn chế cạnh tranh.
+
 ### Văn bản pháp luật
 
 ```powershell
