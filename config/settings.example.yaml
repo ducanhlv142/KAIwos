@@ -17,6 +17,14 @@ pricing:
   currency: VND
   index_adjustment: false   # quy đổi theo chỉ số giá, mặc định tắt
   vat_rate: 0.08
+  margin: 0.15              # biên lợi nhuận đề xuất: giá bán = giá vốn / (1 - margin)
+  min_margin: 0.08          # biên thấp nhất khi thương lượng
+
+plans:
+  count: 10                 # số phương án cần so (khảo sát 40%, tối thiểu 1)
+  weights: {gia: 45, bang_chung: 25, loi_the: 20, rui_ro: 10}
+  # Khi đã có HSMT phải khai đúng phương pháp đánh giá trong HSMT, ví dụ:
+  # evaluation: {method: gia_thap_nhat, page: 45}
 
 paths:
   output: output          # mọi dữ liệu hệ thống lưu ở đây: _he_thong/ (CSDL, bản gốc), _kho/, <dự án>/
