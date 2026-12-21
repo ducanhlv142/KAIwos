@@ -114,3 +114,9 @@ Chưa làm: nạp datasheet và đọc yêu cầu vẫn chỉ có ở dòng lệ
 
 - Giai đoạn 1: tỷ giá và nguồn tỷ giá khi có giá ngoại tệ (nếu có quy định nội bộ).
 - Giai đoạn 2: datasheet/manual thiết bị, tiêu chuẩn có bản quyền mà công ty được dùng.
+
+## Giá theo bảng tính lãi của công ty (21/12/2026, nhánh feat/bang-tinh-lai)
+
+- `gia_von.xlsx` có sheet `Cal` và `P&L` thì tính giá theo đúng công thức trong file; xuất `Gia_cho_Sales.xlsx` gồm hai sheet có công thức sống.
+- Đã đối chiếu với một bảng thật: giá chào, tổng chi phí, lãi tính toán khớp. Chưa chạy với bảng giá gói AWOS (chưa có).
+- Tab "Bảng tính lãi" trên web: tính ngay, xuất vào đúng file mẫu BTL. Đã đối chiếu bằng Excel với file thật. Chưa có bảng giá gói AWOS để chạy thật.

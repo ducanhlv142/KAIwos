@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from kaiwos.plans import btl_ui
 from kaiwos import flow
 from kaiwos.config import ROOT, get_paths, settings
 from kaiwos.kho import ui as kho_ui
@@ -139,10 +140,15 @@ with st.container(horizontal=True):
     st.metric("Token đã dùng", f"{used['total']:,}".replace(",", "."), border=True,
               help=f"{used['calls']} lượt gọi Claude của dự án này; gồm cả đọc và ghi cache.")
 
-tab_flow, tab_run, tab_in, tab_data, tab_kho, tab_out = st.tabs([":material/route: Luồng làm việc",
+tab_flow, tab_btl, tab_run, tab_in, tab_data, tab_kho, tab_out = st.tabs([":material/route: Luồng làm việc",
+                                              ":material/calculate: Bảng tính lãi",
                                               ":material/radar: Chạy agent", ":material/upload_file: Dữ liệu đầu vào",
                                               ":material/query_stats: Dữ liệu giá",
                                               ":material/inventory_2: Thiết bị & tiêu chuẩn", ":material/folder_open: Kết quả"])
+
+# ---------------- bảng tính lãi ----------------
+with tab_btl:
+    btl_ui.render(get_paths(), project)
 
 # ---------------- luồng làm việc ----------------
 with tab_flow:
