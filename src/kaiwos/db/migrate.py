@@ -69,6 +69,9 @@ MIGRATIONS: dict[int, list[str]] = {
     # phương án người dùng đã duyệt để lập Tuyên bố đáp ứng
     8: ["""CREATE TABLE plan_approvals (id INTEGER PRIMARY KEY, project TEXT NOT NULL,
              run_id INTEGER NOT NULL REFERENCES plan_runs(id), code TEXT NOT NULL, approved_at TEXT NOT NULL)"""],
+    # hồ sơ đối thủ dùng chung mọi dự án: phân tích một lần, chỉ làm lại khi có tin mới
+    9: ["""CREATE TABLE competitor_profiles (competitor TEXT PRIMARY KEY, facts_hash TEXT NOT NULL,
+             strengths TEXT NOT NULL, weaknesses TEXT NOT NULL, created_at TEXT NOT NULL)"""],
 }
 
 

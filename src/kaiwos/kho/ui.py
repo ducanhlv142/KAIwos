@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from kaiwos import tong_hop
 from kaiwos.config import ROOT, settings
 from kaiwos.kho import documents as docs
 from kaiwos.kho import equipment, report, standards
@@ -153,6 +154,25 @@ def _compete(db, paths, project: str) -> None:
             _download(f)
 
 
+def _profiles(db, paths) -> None:
+    st.markdown("**Hồ sơ đối thủ (dùng chung mọi dự án)**")
+    ask = st.checkbox("Nhờ Claude phân tích điểm mạnh, yếu (chỉ đối thủ có tin mới mới tốn token)", key="rival_ask")
+    if st.button("Lập Hồ sơ đối thủ", icon=":material/badge:"):
+        try:
+            if ask:
+                from kaiwos.llm import make_client
+
+                llm = make_client(settings())
+                llm.step, llm.project, llm.on_usage = "compete_profile", None, db.add_llm_usage
+                with st.spinner("Đang phân tích…"):
+                    n = tong_hop.analyse_competitors(db, llm)
+                st.success(f"Đã phân tích {n} đối thủ. {llm.usage_summary()}" if n else
+                           "Không có tin mới: dùng lại kết quả đã lưu, không tốn token.")
+            _download(tong_hop.competitor_book(paths.output / "_kho" / "tong_hop", db))
+        except Exception as e:  # noqa: BLE001 - hết hạn đăng nhập, mất mạng: hiện lỗi thay vì sập trang
+            st.error(f"{type(e).__name__}: {e}")
+
+
 def _plans(db, paths, project: str) -> None:
     from kaiwos.plans.cli import execute
 
@@ -213,6 +233,7 @@ def render(db, paths, project: str) -> None:
     out = paths.project(project) / "B1_du_lieu"
     if kind == "Đối thủ":
         _compete(db, paths, project)
+        _profiles(db, paths)
         return
     if kind == "Đối chiếu":
         _match(db, out, project)
@@ -254,3 +275,5 @@ def render(db, paths, project: str) -> None:
         st.info("Chưa có thông số nào khớp.", icon=":material/info:")
     if st.button("Lập file Kho_thiet_bi.xlsx", icon=":material/table_view:"):
         _download(report.equipment_book(out, db, project))
+    if st.button("Lập Danh mục cảm biến (mỗi model một dòng, không tốn token)", icon=":material/list_alt:"):
+        _download(tong_hop.sensor_book(paths.output / "_kho" / "tong_hop", db))
