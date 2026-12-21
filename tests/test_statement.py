@@ -161,3 +161,18 @@ def test_unsure_columns_ask_the_user(db, tmp_path):
         build.make(db, "P", tpl.parent, tmp_path / "out")
     assert build.make(db, "P", tpl.parent, tmp_path / "out",
                       columns="1=stt,2=yeu_cau,3=chao,4=model,5=ket_qua")["docx"].exists()
+
+
+def test_statement_covers_every_hsmt_file(db, tmp_path):
+    rq.confirm(db, "P", "hsmt.txt")
+    extra = tmp_path / "chuong3.txt"
+    extra.write_text("1. Thời gian bảo hành không quá 12 tháng", encoding="utf-8")
+    reply = {"requirements": [_req("Thời gian bảo hành không quá 12 tháng", "Bảo hành", "bảo hành", "warranty", "12", "tháng")]}
+    rq.read(db, FakeClient([json.dumps(reply)]), "P", extra, role="HSMT")
+    rq.confirm(db, "P", "chuong3.txt")
+    _kho(db)
+    _approve(db)
+    tpl = _template(tmp_path / "templates")
+    out = build.make(db, "P", tpl.parent, tmp_path / "out")
+    assert out["rows"] == len(REQS) + 1
+    assert "Thời gian bảo hành không quá 12 tháng" in _all_text(out["docx"])

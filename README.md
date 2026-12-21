@@ -135,6 +135,8 @@ kaiwos match confirm HSMT.pdf                       # bạn xác nhận đây l�
 kaiwos plans run --fresh                            # lập lại phương án theo HSMT
 ```
 
+HSMT tách nhiều file (ví dụ Chương III, Chương V) thì đọc và xác nhận **từng file**; hệ thống gộp lại. Đọc nhầm file vào dự án thì gỡ bằng `kaiwos match remove "tên file" --project <dự án>` hoặc nút **Gỡ file** trong mục Đối chiếu.
+
 Từ lúc xác nhận, mọi file bỏ nhãn "Phân tích sơ bộ theo BCNCKT". Khi đã có HSMT, **phương pháp chấm điểm phải khai đúng theo HSMT** (kèm trang) trong mục `plans.evaluation` của `config\settings.yaml`; chưa khai thì hệ thống không chấm và ghi "chưa chấm".
 
 ## Đọc từng file kết quả
