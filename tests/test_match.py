@@ -145,3 +145,44 @@ def test_unit_is_not_a_condition_and_file_can_be_read_again(tmp_path):
         assert rq.read(db, FakeClient([]), "P", f).added == 0
         assert rq.read(db, FakeClient([reply]), "P", f, again=True).added == 1
         assert len(rq.active(db, "P")[1]) == 1
+
+
+def _hsmt(db, tmp_path, name, text, device="cảm biến gió", role="HSMT"):
+    f = tmp_path / name
+    f.write_text(text, encoding="utf-8")
+    rq.read(db, FakeClient([_reply(_req(text, text, _cond("accuracy", "<=", "0,5", "m/s"), device=device))]),
+            "P", f, role=role)
+
+
+def test_hsmt_split_into_several_files_keeps_all_requirements(tmp_path):
+    with Database(":memory:") as db:
+        _hsmt(db, tmp_path, "chuong3.txt", "Sai số gió không quá 0,5 m/s")
+        _hsmt(db, tmp_path, "chuong5.txt", "Sai số mưa không quá 0,5 mm", device="lượng mưa")
+        rq.confirm(db, "P", "chuong3.txt")
+        rq.confirm(db, "P", "chuong5.txt")
+        doc, reqs = rq.active(db, "P")
+        assert doc["title"] == "chuong3.txt + chuong5.txt" and len(reqs) == 2
+        assert [r["doc_title"] for r in reqs] == ["chuong3.txt", "chuong5.txt"]
+        assert len({r["code"] for r in reqs}) == 2
+        rows = report.matrix(db, "P")[2]
+        assert rows[0]["req_where"].startswith("chuong3.txt, ")
+
+
+def test_new_version_of_same_hsmt_file_replaces_old_one(tmp_path):
+    with Database(":memory:") as db:
+        _hsmt(db, tmp_path, "c5.txt", "Sai số gió không quá 0,5 m/s")
+        rq.confirm(db, "P", "c5.txt")
+        _hsmt(db, tmp_path, "c5.txt", "Sai số gió không quá 0,3 m/s")
+        rq.confirm(db, "P", "c5.txt")
+        assert [r["quote"] for r in rq.active(db, "P")[1]] == ["Sai số gió không quá 0,3 m/s"]
+
+
+def test_remove_wrongly_read_file_restores_previous_basis(tmp_path):
+    with Database(":memory:") as db:
+        _hsmt(db, tmp_path, "bcnckt.txt", "Sai số gió không quá 0,5 m/s", role="BCNCKT")
+        _hsmt(db, tmp_path, "nham.txt", "Sai số mưa không quá 0,5 mm", role="BCNCKT")
+        assert rq.active(db, "P")[0]["title"] == "nham.txt"
+        with pytest.raises(ValueError):
+            rq.remove(db, "P", "khong_co.txt")
+        assert rq.remove(db, "P", "nham.txt") == 1
+        assert rq.active(db, "P")[0]["title"] == "bcnckt.txt" and len(rq.docs(db, "P")) == 1

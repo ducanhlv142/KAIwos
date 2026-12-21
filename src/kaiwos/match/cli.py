@@ -52,6 +52,18 @@ def match_confirm(title: str = typer.Argument(..., help="Tên file HSMT đã đ�
     _write(db, paths, project)
 
 
+@match_app.command("remove")
+def match_remove(title: str = typer.Argument(..., help="Tên file đã đọc nhầm"), project: str = _PROJECT) -> None:
+    """Gỡ một file BCNCKT/HSMT đọc nhầm khỏi dự án (không xoá file trong input/)."""
+    db, _, _ = _open(False, "")
+    try:
+        rq.remove(db, project, title)
+    except ValueError as e:
+        typer.echo(str(e))
+        raise typer.Exit(1)
+    typer.echo(f"Đã gỡ '{title}' khỏi dự án {project}")
+
+
 @match_app.command("report")
 def match_report(project: str = _PROJECT) -> None:
     """Lập lại ma trận từ dữ liệu đang có (không gọi Claude)."""

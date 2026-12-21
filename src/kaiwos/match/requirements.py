@@ -200,10 +200,33 @@ def _latest(db: Database, project: str, role: str, confirmed: bool = False) -> d
     return found[-1] if found else None
 
 
+def _confirmed(db: Database, project: str) -> list[dict]:
+    return [d for d in docs(db, project) if d["role"] == "HSMT" and d["confirmed"]]
+
+
+def _combined(db: Database, found: list[dict]) -> list[dict]:
+    """Yêu cầu của nhiều file (HSMT thường tách Chương III, Chương V): giữ đủ, mã trùng thì thêm số."""
+    out, used = [], set()
+    for d in found:
+        for r in _rows(db, d["id"]):
+            code, n = r["code"], 2
+            while code in used:
+                code, n = f"{r['code']}-{n}", n + 1
+            used.add(code)
+            out.append({**r, "code": code, "doc_title": d["title"], "doc_path": d["file_path"]})
+    return out
+
+
 def active(db: Database, project: str) -> tuple[dict | None, list[dict]]:
-    """HSMT chỉ có hiệu lực khi người dùng đã xác nhận; chưa thì làm theo BCNCKT."""
-    d = _latest(db, project, "HSMT", confirmed=True) or _latest(db, project, "BCNCKT")
-    return (d, _rows(db, d["id"])) if d else (None, [])
+    """Các file HSMT người dùng đã xác nhận (gộp lại); chưa có thì làm theo BCNCKT mới nhất."""
+    found = _confirmed(db, project)
+    if not found:
+        latest = _latest(db, project, "BCNCKT")
+        found = [latest] if latest else []
+    if not found:
+        return None, []
+    doc = {**found[0], "title": " + ".join(d["title"] for d in found), "done": int(all(d["done"] for d in found))}
+    return doc, _combined(db, found)
 
 
 def confirm(db: Database, project: str, title: str) -> None:
@@ -212,17 +235,31 @@ def confirm(db: Database, project: str, title: str) -> None:
         raise ValueError(f"Chưa đọc file HSMT tên '{title}' cho dự án {project}")
     if not found[-1]["done"]:
         raise ValueError("Chưa đọc hết file này; đọc xong rồi mới xác nhận")
-    db.conn.execute("UPDATE requirement_docs SET confirmed=0 WHERE project=? AND role='HSMT'", (project,))
+    # bản mới của cùng file thay bản cũ; các file khác của HSMT vẫn giữ
+    db.conn.execute("UPDATE requirement_docs SET confirmed=0 WHERE project=? AND role='HSMT' AND title=?",
+                    (project, title))
     db.conn.execute("UPDATE requirement_docs SET confirmed=1 WHERE id=?", (found[-1]["id"],))
     db.conn.commit()
 
 
+def remove(db: Database, project: str, title: str) -> int:
+    """Gỡ file đọc nhầm khỏi dự án (yêu cầu đã trích của file đó). File gốc trong input/ không bị đụng tới."""
+    found = [d for d in docs(db, project) if d["title"] == title]
+    if not found:
+        raise ValueError(f"Dự án {project} chưa đọc file tên '{title}'")
+    with db._tx() as c:
+        for d in found:
+            c.execute("DELETE FROM requirements WHERE doc_id=?", (d["id"],))
+            c.execute("DELETE FROM requirement_docs WHERE id=?", (d["id"],))
+    return len(found)
+
+
 def diff(db: Database, project: str) -> list[dict]:
     """Khác biệt BCNCKT -> HSMT đã xác nhận: Giữ nguyên, Sửa, Thêm, Bỏ."""
-    old_doc, new_doc = _latest(db, project, "BCNCKT"), _latest(db, project, "HSMT", confirmed=True)
-    if not old_doc or not new_doc:
+    old_doc, new_docs = _latest(db, project, "BCNCKT"), _confirmed(db, project)
+    if not old_doc or not new_docs:
         return []
-    old, new, out = _rows(db, old_doc["id"]), _rows(db, new_doc["id"]), []
+    old, new, out = _rows(db, old_doc["id"]), _combined(db, new_docs), []
 
     def add(change, a, b):
         out.append({"change": change, "code": (b or a)["code"], "device_type": (b or a)["device_type"],

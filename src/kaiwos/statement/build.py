@@ -116,12 +116,14 @@ def _rows(db: Database, project: str) -> tuple[dict, list[dict]]:
     params: dict[str, list] = {}
     for p in equipment.find(db):
         params.setdefault(" ".join(filter(None, (p["vendor"], p["model"], p["version"]))), []).append(p)
-    source = Path(doc["file_path"])
-    lines = []
-    if source.is_file():
-        lines = [x for _, text in page_texts(read_any(source)) for x in text.split("\n")]
+    located: list[tuple[dict, str]] = []
+    for path in dict.fromkeys(r["doc_path"] for r in reqs):          # số hiệu và thứ tự tính trong từng file HSMT
+        source = Path(path)
+        lines = [x for _, text in page_texts(read_any(source)) for x in text.split("\n")] if source.is_file() else []
+        located += _located([r for r in reqs if r["doc_path"] == path], lines)
+    several = len({r["doc_path"] for r in reqs}) > 1
     out = []
-    for i, (r, number) in enumerate(_located(reqs, lines), 1):
+    for i, (r, number) in enumerate(located, 1):
         model = chosen.get(r["device_type"])
         have = [p for p in params.get(model["id"], []) if p["device_type"] == r["device_type"]] if model else []
         parts = [compare.check(c, have) for c in r["conditions"]]
@@ -148,7 +150,7 @@ def _rows(db: Database, project: str) -> tuple[dict, list[dict]]:
             "model": model["id"] if model else f"[{MARK}: model]",
             "tai_lieu": proof or f"[{MARK}: tài liệu chứng minh kèm số trang]", "ket_qua": verdict.strip(),
             "matrix": compare.RESULT_VI[result], "reason": reason, "verbatim": "Có" if verbatim else "Không",
-            "where": f"trang {r['page']}" if r["page"] else f"dòng {r['line']}" if r["line"] else "không khớp",
+            "where": (f"{r['doc_title']}, " if several else "") + (f"trang {r['page']}" if r["page"] else f"dòng {r['line']}" if r["line"] else "không khớp"),
             "page": used[0]["page"] if used else None, "device_type": r["device_type"]})
     return doc, out
 

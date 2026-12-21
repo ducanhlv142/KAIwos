@@ -33,10 +33,13 @@ def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[di
     for p in equipment.find(db):
         if p["vendor"] and p["model"]:
             models.setdefault((p["device_type"], p["vendor"], p["model"], p["version"]), []).append(p)
+    several = len({r["doc_title"] for r in reqs}) > 1
+    for r in reqs:
+        r["where"] = (f"{r['doc_title']}, " if several else "") + _where(r)      # số trang chỉ có nghĩa kèm tên file
     rows = []
     for r in reqs:
         base = {"code": r["code"], "device_type": r["device_type"], "requirement": r["requirement"],
-                "need": f" {r['logic']} ".join(_ask(c) for c in r["conditions"]), "req_where": _where(r)}
+                "need": f" {r['logic']} ".join(_ask(c) for c in r["conditions"]), "req_where": r["where"]}
         found = [(k, v) for k, v in models.items() if k[0] == r["device_type"]]
         if not found:
             rows.append({**base, "model": "(chưa có trong kho)", "result": "CHUA_RO",
@@ -86,7 +89,7 @@ def write_matrix(out_dir: Path, db: Database, project: str) -> Path:
         SheetSpec("Yeu_cau", [
             Col("Mã", "code", width=13), Col("Hạng mục", "item", width=28), Col("Loại thiết bị", "device_type", width=18),
             Col("Yêu cầu", "requirement", width=60), Col("Các ý", "logic", width=8), Col("Vị trí", "where", width=18),
-            Col("Trích nguyên văn", "quote", width=70)], [{**r, "where": _where(r)} for r in reqs], title=title),
+            Col("Trích nguyên văn", "quote", width=70)], reqs, title=title),
         SheetSpec("Con_chua_ro", [
             Col("Mã", "code", width=13), Col("Model", "model", width=28), Col("Thiếu gì", "reason", width=70),
             Col("Đã tìm ở đâu", "where", width=24), Col("Ảnh hưởng", "impact", width=40), Col("Cần hỏi ai", "who", width=30)],

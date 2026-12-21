@@ -78,6 +78,17 @@ def _match(db, out: Path, project: str) -> None:
             if st.button(f"Xác nhận {d['title']} là HSMT chính thức", icon=":material/verified:", key=f"cf_{d['id']}"):
                 rq.confirm(db, project, d["title"])
                 st.rerun()
+        read_files = rq.docs(db, project)
+        if read_files:
+            st.markdown(f"**File đã đọc của dự án {project}**")
+            for d in read_files:
+                state = "HSMT đã xác nhận" if d["role"] == "HSMT" and d["confirmed"] else d["role"]
+                st.caption(f"{d['title']} · {state}" + ("" if d["done"] else " · chưa đọc hết"))
+            bad = st.selectbox("Gỡ file đọc nhầm", [d["title"] for d in read_files], index=None, key="req_remove")
+            sure = st.checkbox("Tôi chắc chắn gỡ (phải đọc lại nếu cần, tốn token)", key="req_remove_ok")
+            if st.button("Gỡ file", icon=":material/delete:", disabled=not (bad and sure)):
+                rq.remove(db, project, bad)
+                st.rerun()
 
     doc, reqs, rows = mr.matrix(db, project)
     if doc is None:
