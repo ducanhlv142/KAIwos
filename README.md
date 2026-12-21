@@ -95,6 +95,10 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 
 **Chỉ có tên đối thủ, không có tài liệu:** vào tab Thiết bị & tiêu chuẩn, mục Đối thủ, gõ tên rồi bấm "Tìm trên mạng rồi phân tích". Hệ thống cũng tự dùng các nhà thầu đã trúng gói cũ (từ Agent 1).
 
+**File tổng hợp dùng chung mọi dự án** (tab Thiết bị & tiêu chuẩn, lưu ở `output/_kho/tong_hop/`):
+- `Danh_muc_cam_bien.xlsx`: mỗi hãng, model một dòng với các thông số chính. Không tốn token.
+- `Ho_so_doi_thu.xlsx`: nhà thầu, gói đã trúng, hãng thiết bị, liên danh, điểm mạnh, điểm yếu. Claude chỉ phân tích đối thủ có thông tin mới, còn lại dùng kết quả đã lưu.
+
 **Giá vốn `gia_von.xlsx`** nhận một trong hai dạng:
 - **Bảng tính chi phí và lãi** của công ty (có sheet `Cal` và `P&L`): hệ thống lấy tỷ giá, phí, hệ số, tỷ lệ chi phí từ chính file đó, ghép theo **Ký mã hiệu**, và xuất `Gia_cho_Sales.xlsx` gồm hai sheet `Cal`, `P&L` có công thức sống. Khoản riêng từng hợp đồng (thuê lắp đặt, bảo lãnh dự thầu) để trống cho bạn nhập.
 - Bảng đơn giản có cột **Giá vốn** và cột **Hạng mục** (hoặc **Hãng** cùng **Model**).
