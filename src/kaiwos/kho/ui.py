@@ -110,7 +110,23 @@ def _compete(db, paths, project: str) -> None:
     from kaiwos.compete import report as cr
     from kaiwos.compete.cli import analyse
 
-    st.caption("Nạp tài liệu về đối thủ ở tab Dữ liệu đầu vào (loại “Đối thủ”).")
+    st.caption("Không bắt buộc có tài liệu: hệ thống dùng nhà thầu đã trúng các gói cũ. Có thể gõ thêm tên đối thủ "
+               "để tìm thông tin công khai. Tài liệu (nếu có) nạp ở tab Dữ liệu đầu vào, loại “Đối thủ”.")
+    names = st.text_input("Tên đối thủ (cách nhau bằng dấu ;)", key="rival_names")
+    if st.button("Tìm trên mạng rồi phân tích (gọi Claude, tải trang công khai)", icon=":material/travel_explore:"):
+        from kaiwos.compete.cli import search_and_analyse
+        from kaiwos.llm import make_client
+
+        llm = make_client(settings())
+        llm.step, llm.project, llm.on_usage = "compete_search", project, db.add_llm_usage
+        try:
+            with st.spinner("Đang tìm và phân tích… mất vài phút"):
+                warnings, _ = search_and_analyse(db, llm, paths, project, names.split(";"))
+            st.success(f"Xong. {llm.usage_summary()}")
+            for x in warnings:
+                st.warning(x)
+        except Exception as e:  # noqa: BLE001 - hiện lỗi (hết hạn đăng nhập, mất mạng) thay vì sập trang
+            st.error(f"{type(e).__name__}: {e}")
     if st.button("Phân tích đối thủ (gọi Claude)", icon=":material/swords:"):
         from kaiwos.llm import make_client
 

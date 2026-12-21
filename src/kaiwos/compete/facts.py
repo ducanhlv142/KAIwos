@@ -47,12 +47,15 @@ def ingest(db: Database, llm: LLMClient, project: str, folders: list[Path], kho_
     return docs.ingest(db, llm, _kind(project), folders, kho_dir, _PROMPT, save, **kw)
 
 
-def search(db: Database, llm: LLMClient, project: str, kho_dir: Path, *, limit: int = 8, client=None,
-           delay: float = 3.0):
-    """Câu gửi ra ngoài chỉ có tên nhà thầu (thông tin công khai) và từ khoá ngành."""
-    names = sorted({f["competitor"] for f in all_facts(db, project)})[:10]
+def search(db: Database, llm: LLMClient, project: str, kho_dir: Path, *, names: list[str] | None = None,
+           limit: int = 8, client=None, delay: float = 3.0):
+    """Câu gửi ra ngoài chỉ có tên nhà thầu (thông tin công khai) và từ khoá ngành.
+
+    Tên người dùng gõ đứng trước, rồi tới các nhà thầu đã biết từ dữ liệu gói thầu."""
+    typed = [n.strip() for n in names or [] if n.strip()]
+    names = list(dict.fromkeys(typed + sorted({f["competitor"] for f in all_facts(db, project)})))[:10]
     if not names:
-        raise ValueError("Chưa biết đối thủ nào: chạy Agent 1 hoặc nạp file vào input/competitors/ trước")
+        raise ValueError("Chưa biết đối thủ nào: gõ tên đối thủ, chạy Agent 1 hoặc nạp file vào input/competitors/")
     prompt = _SEARCH.replace("{names}", "; ".join(names)).replace("{limit}", str(limit))
     return kho_search._collect(db, llm, prompt, kho_dir, lambda h: True, client, delay, limit)
 
