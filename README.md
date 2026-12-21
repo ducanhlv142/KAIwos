@@ -95,7 +95,13 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 
 **Chỉ có tên đối thủ, không có tài liệu:** vào tab Thiết bị & tiêu chuẩn, mục Đối thủ, gõ tên rồi bấm "Tìm trên mạng rồi phân tích". Hệ thống cũng tự dùng các nhà thầu đã trúng gói cũ (từ Agent 1).
 
-File giá vốn `gia_von.xlsx` là một bảng có cột **Giá vốn** và cột **Hạng mục** (hoặc **Hãng** cùng **Model**). Thiếu file này, hệ thống chỉ ra tổng tạm tính và không tính lợi nhuận.
+**Giá vốn `gia_von.xlsx`** nhận một trong hai dạng:
+- **Bảng tính chi phí và lãi** của công ty (có sheet `Cal` và `P&L`): hệ thống lấy tỷ giá, phí, hệ số, tỷ lệ chi phí từ chính file đó, ghép theo **Ký mã hiệu**, và xuất `Gia_cho_Sales.xlsx` gồm hai sheet `Cal`, `P&L` có công thức sống. Khoản riêng từng hợp đồng (thuê lắp đặt, bảo lãnh dự thầu) để trống cho bạn nhập.
+- Bảng đơn giản có cột **Giá vốn** và cột **Hạng mục** (hoặc **Hãng** cùng **Model**).
+
+Thiếu file này, hệ thống chỉ ra tổng tạm tính và không tính lợi nhuận.
+
+**Tab "Bảng tính lãi" trên web:** nạp file BTL mẫu một lần, sửa giá mua, hệ số, chi phí là thấy ngay giá chào, lãi và giá hoà vốn. Bấm **Lưu và lập file Excel** để có file đúng định dạng mẫu (`output/<dự án>/B3_gia/BTL_<dự án>_<ngày>.xlsx`). Hạng mục và số riêng của hợp đồng mẫu không tự chép sang dự án mới. Phần đánh giá rủi ro bên phải sheet P&L giữ nguyên như mẫu, cần rà lại.
 
 Các thư mục `input/`, `output/` và file `.env` **không bao giờ được đưa lên Git**.
 

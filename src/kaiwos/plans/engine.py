@@ -1,6 +1,8 @@
 """Lập phương án, chấm điểm và chọn baseline. Thuần Python, chạy lại cùng dữ liệu cho cùng kết quả."""
 from __future__ import annotations
 
+from kaiwos.plans import vtd
+
 WEIGHTS = {"gia": 45, "bang_chung": 25, "loi_the": 20, "rui_ro": 10}
 NAMES = {"gia": "Giá", "bang_chung": "Độ chắc của bằng chứng", "loi_the": "Lợi thế kỹ thuật và cạnh tranh",
          "rui_ro": "Rủi ro thực hiện"}
@@ -95,8 +97,33 @@ def build_plans(snap: dict, n: int) -> tuple[list[dict], str]:
     return plans, why
 
 
+def sources(snap: dict, plan: dict) -> dict[str, dict]:
+    """Nguồn giá của từng hạng mục trong phương án: model đã chọn, hoặc giá theo tên hạng mục."""
+    cands = {c["id"]: c for cs in snap["candidates"].values() for c in cs}
+    out = {}
+    for ln in snap["lines"]:
+        chosen = cands.get(plan["config"].get(ln["key"])) if ln["device_type"] in EQUIPMENT else \
+            snap["line_price"].get(ln["key"])
+        if chosen:
+            out[ln["key"]] = chosen
+    return out
+
+
+def unit_prices(snap: dict, plan: dict) -> dict[str, float]:
+    """Đơn giá chào theo phương án. Theo bảng tính lãi thì hệ số vận chuyển phụ thuộc đúng rổ hàng đã chọn."""
+    src = sources(snap, plan)
+    out = {k: v["price"] for k, v in src.items() if v.get("price") is not None}
+    cfg = snap.get("vtd")
+    if cfg:
+        priced = [(ln, src[ln["key"]]) for ln in snap["lines"] if src.get(ln["key"], {}).get("exw") is not None]
+        k = vtd.factor(cfg, [(s["exw"], ln["qty"], s["imported"]) for ln, s in priced if not s["service"]])
+        out.update({ln["key"]: vtd.unit_price(cfg, s["exw"], k, s["service"]) for ln, s in priced})
+    return out
+
+
 def measure(snap: dict, plan: dict) -> dict:
     cands = {c["id"]: c for cs in snap["candidates"].values() for c in cs}
+    unit = unit_prices(snap, plan)
     prices, chosen, failed, missing_model = {}, [], 0, []
     for ln in snap["lines"]:
         if ln["device_type"] in EQUIPMENT:
@@ -106,11 +133,8 @@ def measure(snap: dict, plan: dict) -> dict:
                 continue
             chosen.append((ln, c))
             failed += c["fail"]
-            price = c["price"]
-        else:
-            price = (snap["line_price"].get(ln["key"]) or {}).get("price")
-        if price is not None:
-            prices[ln["key"]] = price * ln["qty"]
+        if ln["key"] in unit:
+            prices[ln["key"]] = unit[ln["key"]] * ln["qty"]
     used = {c["id"]: (ln["device_type"], c) for ln, c in chosen}
     types = _types(snap)
     total_reqs = sum(len(snap["reqs"].get(t, [])) for t in types)

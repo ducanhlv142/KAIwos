@@ -7,7 +7,10 @@ from pathlib import Path
 import docx
 from docx.shared import Pt
 
-from kaiwos.plans.engine import ADVANTAGE_ANCHORS, EQUIPMENT, NAMES, RISK_ANCHORS, WEIGHTS
+import openpyxl
+
+from kaiwos.plans import vtd
+from kaiwos.plans.engine import ADVANTAGE_ANCHORS, EQUIPMENT, NAMES, RISK_ANCHORS, WEIGHTS, sources, unit_prices
 from kaiwos.writers import Col, Meta, SheetSpec, write_docx, write_xlsx
 
 _VERSION = "phuong_an v1"
@@ -24,6 +27,7 @@ def _cands(snap: dict) -> dict:
 
 def _config_rows(snap: dict, plan: dict) -> list[dict]:
     cands, out = _cands(snap), []
+    unit, src = unit_prices(snap, plan), sources(snap, plan)
     for ln in snap["lines"]:
         c = cands.get(plan["config"].get(ln["key"])) if ln["device_type"] in EQUIPMENT else None
         lp = snap["line_price"].get(ln["key"]) or {}
@@ -31,7 +35,10 @@ def _config_rows(snap: dict, plan: dict) -> list[dict]:
         if ln["device_type"] not in EQUIPMENT:
             price, cost = lp.get("price"), lp.get("cost")
         proof = f"{len(c['evidence'])}/{len(snap['reqs'].get(ln['device_type'], []))} yêu cầu có trang datasheet" if c else ""
-        out.append({"key": ln["key"], "item": ln["item"], "unit": ln["unit"], "qty": ln["qty"],
+        price = unit.get(ln["key"])
+        basis = src.get(ln["key"]) or {}
+        out.append({"exw": basis.get("exw"), "imported": basis.get("imported"), "service": basis.get("service"),
+                    "key": ln["key"], "item": ln["item"], "unit": ln["unit"], "qty": ln["qty"],
                     "vendor": c["vendor"] if c else "", "model": c["model"] if c else
                     ("(chưa chọn được)" if ln["device_type"] in EQUIPMENT else ""), "proof": proof, "price": price,
                     "cost": cost, "src": c["price_src"] if c else lp.get("src", ""), "device_type": ln["device_type"]})
@@ -135,6 +142,8 @@ def _dossier(path: Path, project: str, snap, plans, res, why_fewer, narrative) -
 
 def _sales(path: Path, project: str, snap, plan) -> Path:
     rows = _config_rows(snap, plan)
+    if snap.get("vtd"):
+        return _sales_company(path, project, snap, plan, rows)
     for r in rows:
         r["note"] = ("Không được cắt: có yêu cầu kỹ thuật bắt buộc" if snap["reqs"].get(r["device_type"])
                      else "Có thể xem xét giảm nếu HSMT không yêu cầu")
@@ -157,6 +166,28 @@ def _sales(path: Path, project: str, snap, plan) -> Path:
         SheetSpec("Gia_ban", cols, [{**r, "margin": snap["margin"]} for r in rows],
                   title="Giá bán = giá vốn / (1 − biên lợi nhuận)",
                   total_label="TỔNG CỘNG" if full else "TỔNG TẠM TÍNH")], Meta(project=project, prompt_version=_VERSION))
+
+
+def _sales_company(path: Path, project: str, snap, plan, rows: list[dict]) -> Path:
+    """Giá cho Sales theo đúng bảng tính lãi của công ty: sheet Cal và P&L, công thức sống."""
+    cfg = snap["vtd"]
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Tom_tat"
+    missing = sum(r["exw"] is None for r in rows)
+    info = [("Tài liệu nội bộ.", ""), ("Dự án", project), ("Căn cứ", snap["banner"]),
+            ("Phương án", f"{plan['code']} – {plan['name']}"), ("Cách tính", f"Theo bảng tính lãi {cfg['file']}"),
+            ("Hạng mục chưa có giá vốn", f"{missing}/{len(rows)}" + (" – tổng chỉ là tạm tính" if missing else "")),
+            ("Cần nhập cho gói này", "; ".join(cfg["pnl"]["fixed"]) or "không có"),
+            ("Lưu ý", "Tỷ lệ chi phí lấy từ hợp đồng mẫu: người làm giá kiểm lại cho gói này")]
+    for r, (k, v) in enumerate(info, 1):
+        ws.cell(r, 1, k).font = openpyxl.styles.Font(bold=True)
+        ws.cell(r, 2, v)
+    ws.column_dimensions["A"].width, ws.column_dimensions["B"].width = 30, 100
+    vtd.write_sheets(wb, cfg, rows, f"{project} – {plan['code']}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path
 
 
 def _rfq(folder: Path, snap, plan) -> list[Path]:

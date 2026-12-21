@@ -13,6 +13,7 @@ from kaiwos.match import report as match_report
 from kaiwos.pricing.equipment import has_child_of_same_kind, is_group_header
 from kaiwos.pricing import fx, records
 from kaiwos.readers import read_any
+from kaiwos.plans import vtd
 from kaiwos.plans.engine import EQUIPMENT, WEIGHTS
 
 _START = (("cột", "cột"), ("bộ gá", "phụ kiện"), ("vật tư", "phụ kiện"), ("phụ kiện", "phụ kiện"),
@@ -72,6 +73,29 @@ def read_costs(path: Path) -> list[dict]:
     return out
 
 
+def _fill(cfg: dict, item: dict) -> dict:
+    """Giá của một mục trong bảng tính lãi (hệ số vận chuyển tính trên cả bảng; theo phương án thì tính lại)."""
+    k = vtd.factor(cfg, [(x["exw"], x["qty"], x["imported"]) for x in cfg["items"] if not x["service"]])
+    return {"exw": item["exw"], "imported": item["imported"], "service": item["service"],
+            "price": vtd.unit_price(cfg, item["exw"], k, item["service"]), "cost": round(item["exw"] * cfg["rate"], 2)}
+
+
+def apply_vtd(cfg: dict, cand: dict, vendor: str, model: str) -> bool:
+    """Ghép theo ký mã hiệu; nhiều hãng cùng ký mã hiệu thì phải trùng cả hãng."""
+    hits = [x for x in cfg["items"] if x["model"] and records.canon(x["model"]) == records.canon(model)]
+    if len(hits) > 1:
+        hits = [x for x in hits if records.canon(x["brand"]) == records.canon(vendor)]
+    if not hits:
+        return False
+    cand.update(_fill(cfg, hits[0]), price_src="giá vốn")
+    return True
+
+
+def line_cost(cfg: dict, item: str) -> dict | None:
+    hit = next((x for x in cfg["items"] if records.canon(x["desc"]) == records.canon(item)), None)
+    return {**_fill(cfg, hit), "src": "giá vốn"} if hit else None
+
+
 def _exceeds(requirement: dict, params: list[dict]) -> bool:
     for cond in requirement["conditions"]:
         got = compare.check(cond, params)
@@ -95,7 +119,8 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
     by_type: dict[str, list[dict]] = {}
     for r in reqs:
         by_type.setdefault(r["device_type"], []).append(r)
-    costs = read_costs(cost_path)
+    company = vtd.load(cost_path)                   # bảng tính lãi của công ty; không phải thì đọc cột "Giá vốn"
+    costs = [] if company else read_costs(cost_path)
     market = [p for p in records.evaluate(db.unit_prices(project), fx.rates(db)) if p["status"] == "DUNG_DUOC"]
     rivals = {records.canon(f["content"]) for f in facts.all_facts(db, project) if f["kind"] == "hãng thiết bị"}
 
@@ -135,6 +160,8 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
              "unclear": got.count("CHUA_RO") if got else 0, "passed": len(got) - got.count("KHONG_DAT") - got.count("CHUA_RO"),
              "evidence": evidence, "exceed": exceed, "beats": 0, "price": price, "cost": cost, "price_src": src,
              "unclear_reqs": [c for c, x in results.items() if x == "CHUA_RO"]})
+        if company:
+            apply_vtd(company, candidates[dtype][-1], vendor, model)
     for dtype, cs in candidates.items():          # hơn đối thủ: yêu cầu mình đạt, model của hãng đối thủ không đạt
         rival = [c for c in cs if any(records.canon(c["vendor"]) in x for x in rivals)]
         for c in cs:
@@ -149,6 +176,10 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
                      for t in sorted(by_type) if t in EQUIPMENT]
     line_price = {}
     for ln in line_list:
+        if company:
+            if found := line_cost(company, ln["item"]):
+                line_price[ln["key"]] = found
+            continue
         hit = next((c for c in costs if c["hạng mục"] and records.canon(c["hạng mục"]) == records.canon(ln["item"])), None)
         if hit:
             line_price[ln["key"]] = {"price": round(hit["cost"] / (1 - margin), 2), "cost": hit["cost"], "src": "giá vốn"}
@@ -160,7 +191,7 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
         warnings.append("Chưa đọc BCNCKT/HSMT (kaiwos match read): không xét được đạt kỹ thuật.")
     if not candidates:
         warnings.append("Kho thiết bị chưa có model nào khớp loại thiết bị của bảng kê.")
-    if not costs:
+    if not costs and not company:
         warnings.append(f"Chưa có giá vốn ({Path(cost_path).name}): không tính được giá bán và lợi nhuận.")
     if not analysis.tactics(db, project):
         warnings.append("Chưa phân tích đối thủ (kaiwos compete run).")
@@ -170,4 +201,4 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
             "line_price": line_price, "tactics": analysis.tactics(db, project), "mode": mode,
             "banner": match_report.banner(doc) if doc else match_report.DRAFT, "warnings": warnings,
             "margin": margin, "min_margin": min_margin, "weights": {**WEIGHTS, **(plans_cfg.get("weights") or {})},
-            "evaluation": plans_cfg.get("evaluation") if mode == "HSMT" else None}
+            "evaluation": plans_cfg.get("evaluation") if mode == "HSMT" else None, "vtd": company}

@@ -157,7 +157,7 @@ def _plans(db, paths, project: str) -> None:
     from kaiwos.plans.cli import execute
 
     folder = ROOT / "input" / "project"
-    st.caption("Lấy bảng kê `input/project/bang_ke.xlsx` (không bắt buộc) và giá vốn `input/project/gia_von.xlsx` (nếu có).")
+    st.caption("Lấy bảng kê `input/project/bang_ke.xlsx` (không bắt buộc) và giá vốn `input/project/gia_von.xlsx` (nếu có; dùng được bảng tính lãi có sheet Cal và P&L).")
     use_llm = st.checkbox("Nhờ Claude viết cách viết hồ sơ (10 lượt gọi)", key="plan_llm")
     if st.button("Lập và so phương án", icon=":material/account_tree:"):
         llm = None

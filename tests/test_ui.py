@@ -37,7 +37,7 @@ def test_app_renders_without_exception():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
-    assert len(at.tabs) == 6
+    assert len(at.tabs) == 7
     assert at.text_input(key="project").value == "AWOS-04"
 
 
