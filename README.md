@@ -93,6 +93,8 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 | `input/legal/` | Luật, nghị định, thông tư đã tải | B2 |
 | `input/templates/` | **Một** file `.docx` tuyên bố đáp ứng của dự án tương tự | Tuyên bố đáp ứng |
 
+**Chỉ có tên đối thủ, không có tài liệu:** vào tab Thiết bị & tiêu chuẩn, mục Đối thủ, gõ tên rồi bấm "Tìm trên mạng rồi phân tích". Hệ thống cũng tự dùng các nhà thầu đã trúng gói cũ (từ Agent 1).
+
 File giá vốn `gia_von.xlsx` là một bảng có cột **Giá vốn** và cột **Hạng mục** (hoặc **Hãng** cùng **Model**). Thiếu file này, hệ thống chỉ ra tổng tạm tính và không tính lợi nhuận.
 
 Các thư mục `input/`, `output/` và file `.env` **không bao giờ được đưa lên Git**.

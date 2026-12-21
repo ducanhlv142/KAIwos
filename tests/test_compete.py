@@ -4,6 +4,7 @@ import json
 import docx
 import openpyxl
 
+import pytest
 from kaiwos.compete import analysis, facts, report
 from kaiwos.db import Database
 from kaiwos.llm import FakeClient
@@ -93,3 +94,21 @@ def test_criteria_that_only_one_vendor_meets_is_flagged_and_excluded(tmp_path):
         assert wb.sheetnames[0] == "Tom_tat" and "Con_chua_ro" in wb.sheetnames
         text = "\n".join(p.text for p in docx.Document(str(files[1])).paragraphs)
         assert "Tóm tắt" in text and "hạn chế cạnh tranh" in text
+
+
+def test_search_from_competitor_names_only(tmp_path):
+    from kaiwos.compete import facts
+    from kaiwos.db import Database
+    from kaiwos.llm import FakeClient
+
+    with Database(":memory:") as db:
+        class Searcher(FakeClient):
+            def complete_json_research(self, prompt, **kw):
+                self.calls.append(prompt)
+                return {"urls": []}
+
+        llm = Searcher([])
+        facts.search(db, llm, "P", tmp_path, names=["Công ty Đối Thủ A", " ", "Công ty B"], delay=0)
+        assert "Công ty Đối Thủ A; Công ty B" in llm.calls[0]
+        with pytest.raises(ValueError):
+            facts.search(db, Searcher([]), "P", tmp_path, names=[], delay=0)

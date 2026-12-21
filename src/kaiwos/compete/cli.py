@@ -35,6 +35,19 @@ def analyse(db, llm, paths, project: str) -> tuple[list[str], list[Path]]:
     return warnings, report.write_all(paths.project(project) / "B2_chien_luoc", db, project)
 
 
+def search_and_analyse(db, llm, paths, project: str, names: list[str]) -> tuple[list[str], list[Path]]:
+    """Chỉ có tên đối thủ: tìm thông tin công khai, đọc vào, rồi phân tích."""
+    folder = kho_dir(paths, project)
+    got, blocked, urls = facts.search(db, llm, project, folder, names=names)
+    rep = facts.ingest(db, llm, project, [folder], folder, urls=urls, max_chunks=20)
+    warnings, files = analyse(db, llm, paths, project)
+    found = " ".join(f["competitor"].lower() for f in facts.all_facts(db, project))
+    lost = [f"Chưa tìm được gì về '{n}': cần tự hỏi hoặc nạp tài liệu" for n in names
+            if n.strip() and n.strip().lower() not in found]
+    head = [f"Tải được {len(got)} trang công khai"]
+    return head + blocked + rep.pending + rep.errors + lost + warnings, files
+
+
 @compete_app.command("run")
 def compete_run(project: str = _PROJECT) -> None:
     """Đọc input/competitors, phân tích đối thủ, xuất file (gọi Claude)."""
@@ -47,11 +60,12 @@ def compete_run(project: str = _PROJECT) -> None:
 
 
 @compete_app.command("search")
-def compete_search(project: str = _PROJECT, limit: int = typer.Option(8)) -> None:
+def compete_search(project: str = _PROJECT, limit: int = typer.Option(8),
+                   ten: str = typer.Option("", help="Tên đối thủ, cách nhau bằng dấu ;")) -> None:
     """Tìm thông tin công khai về các đối thủ đã biết rồi đọc vào (chạy 'compete run' sau đó)."""
     db, llm, paths = _open(True, "compete_search", project)
     try:
-        got, blocked, urls = facts.search(db, llm, project, kho_dir(paths, project), limit=limit)
+        got, blocked, urls = facts.search(db, llm, project, kho_dir(paths, project), names=ten.split(";"), limit=limit)
     except ValueError as e:
         typer.echo(str(e))
         raise typer.Exit(1)
