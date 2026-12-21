@@ -17,7 +17,7 @@ def _short(basis: list[str], known: dict) -> str:
 def write_all(out_dir: Path, db: Database, project: str) -> list[Path]:
     rows, note = analysis.tactics(db, project), analysis.notes(db, project)
     if not rows:
-        raise ValueError(f"Dự án {project} chưa phân tích đối thủ (kaiwos compete run)")
+        raise ValueError(f"Dự án {project} chưa phân tích đối thủ (tab Thiết bị & tiêu chuẩn, mục Đối thủ, nút Phân tích đối thủ)")
     doc, _, _ = match_report.matrix(db, project)
     banner = match_report.banner(doc) if doc else "Chưa đọc BCNCKT/HSMT: phân tích chưa gắn với yêu cầu kỹ thuật"
     all_facts = facts.all_facts(db, project)
