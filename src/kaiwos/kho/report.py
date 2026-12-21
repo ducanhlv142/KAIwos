@@ -58,7 +58,7 @@ def equipment_book(out_dir: Path, db: Database, project: str) -> Path:
             unclear.append({"what": what, "gap": " ".join(gaps), "where": f"{r['document']}, trang {r['page'] or '?'}",
                             "impact": "Chưa dùng được để kết luận đáp ứng kỹ thuật", "who": "Hãng sản xuất hoặc đại lý"})
     unclear += [{"what": d["title"], "gap": "Chưa đọc hết tài liệu", "where": f"tới trang {d['next_page'] - 1}/{d['pages']}",
-                 "impact": "Có thể thiếu thông số", "who": "Chạy lại 'kaiwos equipment ingest'"}
+                 "impact": "Có thể thiếu thông số", "who": "Bấm “Đọc file mới vào kho thiết bị” lần nữa"}
                 for d in files if not d["done"]]
     params = SheetSpec("Thong_so", [
         Col("#", "id", "int", 6), Col("Trạng thái", "status_vi", width=13), Col("Hãng", "vendor", width=18),

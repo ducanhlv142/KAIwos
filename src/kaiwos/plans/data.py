@@ -188,13 +188,13 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
         warnings.append("Không có bảng kê khối lượng: mỗi loại thiết bị tính 1 bộ, tổng giá chỉ để so sánh các "
                         "phương án với nhau, không dùng làm giá chào.")
     if doc is None:
-        warnings.append("Chưa đọc BCNCKT/HSMT (kaiwos match read): không xét được đạt kỹ thuật.")
+        warnings.append("Chưa đọc BCNCKT/HSMT (vào tab Thiết bị & tiêu chuẩn, mục Đối chiếu): không xét được đạt kỹ thuật.")
     if not candidates:
         warnings.append("Kho thiết bị chưa có model nào khớp loại thiết bị của bảng kê.")
     if not costs and not company:
         warnings.append(f"Chưa có giá vốn ({Path(cost_path).name}): không tính được giá bán và lợi nhuận.")
     if not analysis.tactics(db, project):
-        warnings.append("Chưa phân tích đối thủ (kaiwos compete run).")
+        warnings.append("Chưa phân tích đối thủ (tab Thiết bị & tiêu chuẩn, mục Đối thủ).")
     mode = doc["role"] if doc else "BCNCKT"
     return {"lines": line_list, "reqs": {t: [r["code"] for r in rs] for t, rs in by_type.items()},
             "req_text": {r["code"]: r["requirement"] for r in reqs}, "candidates": candidates,

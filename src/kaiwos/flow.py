@@ -74,7 +74,7 @@ def _price_gaps(db: Database, project: str) -> list[str]:
 def _match_gaps(db: Database, project: str) -> list[str]:
     doc, reqs, rows = match_report.matrix(db, project)
     if doc is None:
-        return ["Chưa đọc BCNCKT/HSMT (kaiwos match read)"]
+        return ["Chưa đọc BCNCKT/HSMT (vào tab Thiết bị & tiêu chuẩn, mục Đối chiếu)"]
     out = []
     unclear = sum(r["result"] == "CHUA_RO" for r in rows)
     if unclear:

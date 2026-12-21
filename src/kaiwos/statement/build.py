@@ -43,7 +43,7 @@ def _last_run(db: Database, project: str):
 def approve(db: Database, project: str, code: str) -> str:
     run = _last_run(db, project)
     if run is None:
-        raise ValueError("Chưa có lượt lập phương án nào xong (kaiwos plans run)")
+        raise ValueError("Chưa có lượt lập phương án nào xong (bước Phương án hồ sơ, nút Lập và so phương án)")
     plan = next((p for p in json.loads(run["plans"]) if p["code"] == code.upper()), None)
     if plan is None:
         raise ValueError(f"Lượt mới nhất không có phương án {code}")
@@ -70,12 +70,12 @@ def missing(db: Database, project: str, folder: Path, template: Path | None = No
     out = []
     doc, _ = rq.active(db, project)
     if doc is None or doc["role"] != "HSMT":
-        out.append("Chưa có HSMT chính thức được xác nhận (kaiwos match read <file> --hsmt, rồi kaiwos match confirm)")
+        out.append("Chưa có HSMT chính thức được xác nhận (vào tab Thiết bị & tiêu chuẩn, mục Đối chiếu: đọc file, đánh dấu “Đây là HSMT”, rồi bấm nút Xác nhận)")
     chosen = approved(db, project)
     if chosen is None:
-        out.append("Chưa có phương án hồ sơ được duyệt (kaiwos plans run, rồi kaiwos plans approve <mã>)")
+        out.append("Chưa có phương án hồ sơ được duyệt (ở bước Phương án hồ sơ bấm “Lập và so phương án”, rồi chọn một phương án ngay tại đây và bấm “Duyệt phương án này”)")
     elif chosen[1]["mode"] != "HSMT":
-        out.append("Phương án đã duyệt được lập theo BCNCKT: chạy lại kaiwos plans run theo HSMT rồi duyệt lại")
+        out.append("Phương án đã duyệt được lập theo BCNCKT: bấm “Lập và so phương án” lại rồi duyệt lại")
     files = [Path(template)] if template else _templates(folder)
     if not files or not files[0].is_file():
         out.append(f"Chưa có file mẫu .docx của dự án tương tự trong {folder}")

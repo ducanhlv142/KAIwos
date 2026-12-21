@@ -132,7 +132,7 @@ with st.container(horizontal=True):
     st.metric("Bộ kết quả đã xuất", len(outs), border=True)
     role, hsmt_title = flow.mode(db, project)
     st.metric("Căn cứ", {"HSMT": "HSMT", "BCNCKT": "BCNCKT"}.get(role, "Chưa có"), border=True,
-              help=hsmt_title or "BCNCKT là phân tích sơ bộ; HSMT chỉ tính sau khi bạn xác nhận (kaiwos match confirm).")
+              help=hsmt_title or "BCNCKT là phân tích sơ bộ; HSMT chỉ tính sau khi bạn xác nhận (nút Xác nhận ở tab Thiết bị & tiêu chuẩn, mục Đối chiếu).")
     base = flow.baseline(db, project)
     st.metric("Baseline", base[0] + (" (tạm)" if base[2] else "") if base else "Chưa có", border=True,
               help=base[1] if base else "Chạy bước Phương án hồ sơ để có baseline.")
@@ -180,7 +180,7 @@ with tab_flow:
                             st.warning(w)
                     st.rerun()
                 if key == "b1":
-                    st.caption("Đọc yêu cầu và nạp datasheet: lệnh `kaiwos match read`, `kaiwos equipment ingest`.")
+                    st.caption("Đọc yêu cầu và datasheet ở tab Thiết bị & tiêu chuẩn: mục Đối chiếu và mục Thiết bị.")
             elif key == "plans":
                 kho_ui._plans(db, get_paths(), project)
             else:

@@ -66,13 +66,13 @@ def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[di
 def write_matrix(out_dir: Path, db: Database, project: str) -> Path:
     doc, reqs, rows = matrix(db, project)
     if doc is None:
-        raise ValueError(f"Dự án {project} chưa đọc BCNCKT/HSMT nào (kaiwos match read <file>)")
+        raise ValueError(f"Dự án {project} chưa đọc BCNCKT/HSMT nào (vào tab Thiết bị & tiêu chuẩn, mục Đối chiếu)")
     title = banner(doc)
     count = lambda res: sum(r["result"] == res for r in rows)
     unclear = [r for r in rows if r["result"] == "CHUA_RO"]
     lost = [r for r in reqs if not r["line"] and not r["page"]]
     summary = [("Căn cứ", title), ("Tài liệu", doc["title"]),
-               ("Đã đọc hết tài liệu", "Có" if doc["done"] else "CHƯA – chạy lại 'kaiwos match read' để đọc tiếp"),
+               ("Đã đọc hết tài liệu", "Có" if doc["done"] else "CHƯA – bấm trích yêu cầu lần nữa để đọc tiếp"),
                ("Số yêu cầu kỹ thuật", len(reqs)), ("Lượt đối chiếu: Đạt", count("DAT")),
                ("Không đạt", count("KHONG_DAT")), ("Có điều kiện", count("CO_DIEU_KIEN")), ("Chưa rõ", len(unclear)),
                ("Yêu cầu có trích dẫn không khớp nguyên văn", len(lost)),
