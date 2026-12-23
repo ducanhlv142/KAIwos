@@ -13,7 +13,7 @@ from kaiwos.db import Database
 from kaiwos.kho import equipment
 from kaiwos.kho.documents import page_texts
 from kaiwos.readers import read_any
-from kaiwos.match import compare
+from kaiwos.match import compare, reviews
 from kaiwos.match import requirements as rq
 from kaiwos.statement import template as tp
 from kaiwos.statement.template import MARK, package_text
@@ -122,20 +122,18 @@ def _rows(db: Database, project: str) -> tuple[dict, list[dict]]:
         lines = [x for _, text in page_texts(read_any(source)) for x in text.split("\n")] if source.is_file() else []
         located += _located([r for r in reqs if r["doc_path"] == path], lines)
     several = len({r["doc_path"] for r in reqs}) > 1
-    out = []
+    out, settled = [], reviews.load(db, project)
     for i, (r, number) in enumerate(located, 1):
         model = chosen.get(r["device_type"])
         have = [p for p in params.get(model["id"], []) if p["device_type"] == r["device_type"]] if model else []
-        parts = [compare.check(c, have) for c in r["conditions"]]
-        result = compare.combine(r["logic"], parts) if model else "CHUA_RO"
-        used = list({(p["name"], p["value"]): p for x in parts for p in x["params"] if p["page"]}.values())
-        if result == "DAT" and not used:
-            result = "CHUA_RO"
-        reason = "; ".join(dict.fromkeys(x["reason"] for x in parts)) if model else \
-            "Phương án đã duyệt chưa có model cho loại thiết bị này"
+        got = reviews.judge(r, have, model["id"] if model else reviews.NO_MODEL, settled)
+        parts, used, result, review = got["parts"], got["used"], got["result"], got["review"]
+        reason = got["reason"] or "Phương án đã duyệt chưa có model cho loại thiết bị này"
         offered = "; ".join(" ".join(filter(None, (_label(p["name"]), p["value"], p["unit"],
                                                    f"({p['condition']})" if p["condition"] else ""))) for p in used)
         proof = "; ".join(dict.fromkeys(f"{p['document']}, trang {p['page']}" for p in used))
+        if review:                       # chỉ ghi phần người duyệt cho phép đưa vào hồ sơ, không ghi căn cứ nội bộ
+            offered, proof = review["offer"] or offered, review["proof"] or proof
         verbatim = bool(r["page"] or r["line"])
         open_points = ", ".join(dict.fromkeys(
             _label(c["param"]).lower() for c, x in zip(r["conditions"], parts) if x["result"] != "DAT")) or "yêu cầu này"
@@ -147,7 +145,7 @@ def _rows(db: Database, project: str) -> tuple[dict, list[dict]]:
             "stt": number or str(i), "group": r["item"] or r["device_type"], "code": r["code"],
             "yeu_cau": r["quote"] if verbatim else r["requirement"],
             "chao_so": offered or f"[{MARK}: thông số chào]",
-            "model": model["id"] if model else f"[{MARK}: model]",
+            "model": model["id"] if model else "—" if review else f"[{MARK}: model]",
             "tai_lieu": proof or f"[{MARK}: tài liệu chứng minh kèm số trang]", "ket_qua": verdict.strip(),
             "matrix": compare.RESULT_VI[result], "reason": reason, "verbatim": "Có" if verbatim else "Không",
             "where": (f"{r['doc_title']}, " if several else "") + (f"trang {r['page']}" if r["page"] else f"dòng {r['line']}" if r["line"] else "không khớp"),

@@ -10,11 +10,54 @@ import streamlit as st
 from kaiwos import tong_hop
 from kaiwos.config import ROOT, project_file, project_folder, settings
 from kaiwos.kho import documents as docs
-from kaiwos.kho import equipment, report, standards
+from kaiwos.kho import duyet_ui, equipment, report, standards
 from kaiwos.pricing.records import STATUS_VI
 
 
-def _ingest(db, paths, kind: str) -> None:
+def _search(db, paths, kind: str, **kw) -> None:
+    """Claude tìm đường dẫn công khai, KAIwos tải về rồi đọc vào kho. Câu tìm không có tên dự án hay giá."""
+    from kaiwos.kho import search
+    from kaiwos.llm import make_client
+
+    llm = make_client(settings())
+    llm.step, llm.project, llm.on_usage = f"{kind}_search", None, db.add_llm_usage
+    try:
+        with st.spinner("Đang tìm và tải tài liệu công khai… mất vài phút"):
+            find, folder = ((search.equipment, paths.kho_thiet_bi) if kind == "equipment" else
+                            (search.standards, paths.kho_tieu_chuan))
+            got, blocked, urls = find(db, llm, folder, **kw)
+        st.info(f"Tải được {len(got)} tài liệu. {llm.usage_summary()}")
+        for x in blocked:
+            st.warning(x)
+        _ingest(db, paths, kind, urls)
+    except Exception as e:  # noqa: BLE001 - hết hạn đăng nhập, mất mạng: hiện lỗi thay vì sập trang
+        st.error(f"{type(e).__name__}: {e}")
+
+
+def _confirm_standard(db) -> None:
+    from kaiwos.legal import Registry
+    from kaiwos.legal.registry import STATUS_VN
+
+    registry = Registry(standards.REGISTRY_PATH)
+    waiting = [n for n in dict.fromkeys(d["meta"].get("number") or d["title"] for d in docs.documents(db, "tieu_chuan"))
+               if not standards.status_text(registry, n)[0]]
+    if not waiting:
+        return
+    with st.expander(f"Xác nhận hiệu lực ({len(waiting)} văn bản chờ)", icon=":material/verified:"):
+        with st.form("std_confirm", border=False):
+            number = st.selectbox("Văn bản đã có file trong kho", waiting, key="std_number")
+            status = st.selectbox("Tình trạng", [s for s in STATUS_VN if s != "chua_xac_minh"], format_func=STATUS_VN.get,
+                                  key="std_status")
+            source = st.text_input("Nơi đã kiểm tra (đường dẫn hoặc tên cơ quan)", key="std_source_url")
+            sure = st.checkbox("Tôi có thẩm quyền và đã kiểm tra văn bản này", key="std_sure")
+            go = st.form_submit_button("Xác nhận", icon=":material/check:")
+        if go and not (sure and source.strip()):
+            st.error("Cần đánh dấu ô xác nhận và ghi nơi đã kiểm tra.")
+        elif go:
+            st.success(standards.confirm(db, registry, number, status, source.strip()))
+
+
+def _ingest(db, paths, kind: str, urls: dict | None = None) -> None:
     from kaiwos.llm import make_client
 
     llm = make_client(settings())
@@ -22,13 +65,13 @@ def _ingest(db, paths, kind: str) -> None:
     with st.spinner("Claude đang đọc tài liệu… (mỗi đoạn mất khoảng 1–2 phút)"):
         if kind == "equipment":
             rep = equipment.ingest(db, llm, [ROOT / "input" / "equipment", paths.kho_thiet_bi], paths.kho_thiet_bi,
-                                   max_chunks=20)
+                                   max_chunks=20, urls=urls)
         else:
             from kaiwos.legal import LegalStore
 
             rep = standards.ingest(db, llm, [ROOT / "input" / "standards", paths.kho_tieu_chuan],
                                    paths.kho_tieu_chuan, store=LegalStore(paths.vectorstore, collection="standards"),
-                                   max_chunks=20)
+                                   max_chunks=20, urls=urls)
     st.success(f"Đọc xong {rep.documents} tài liệu, {rep.params + rep.clauses} dòng mới. {llm.usage_summary()}")
     for x in rep.pending + rep.errors:
         st.warning(x)
@@ -101,6 +144,7 @@ def _match(db, out: Path, project: str) -> None:
         st.dataframe(pd.DataFrame([{"Mã": r["code"], "Kết quả": r["result_vi"], "Loại thiết bị": r["device_type"],
                                     "Yêu cầu": r["requirement"], "Model": r["model"], "Lý do": r["reason"]}
                                    for r in rows]), hide_index=True, placeholder="—", alt="Ma trận đáp ứng kỹ thuật")
+        duyet_ui.review_form(db, project, rows)
     if st.button("Lập file Ma_tran_dap_ung_ky_thuat.xlsx", icon=":material/table_view:"):
         for f in mr.write_all(out, db, project):
             _download(f)
@@ -245,9 +289,13 @@ def render(db, paths, project: str) -> None:
         return
     if kind == "Tiêu chuẩn":
         st.caption("Nạp file ở tab Dữ liệu đầu vào (loại “Tiêu chuẩn”). Phiên bản chỉ được coi là đã xác nhận khi "
-                   "người có thẩm quyền chạy `kaiwos standards confirm`.")
+                   "người có thẩm quyền xác nhận ở mục bên dưới.")
         if st.button("Đọc file mới vào kho tiêu chuẩn", icon=":material/menu_book:"):
             _ingest(db, paths, "standards")
+        if st.button("Tìm tiêu chuẩn công khai rồi đọc vào kho", icon=":material/travel_explore:",
+                     help="Chỉ tải từ nơi phát hành (FAA, WMO, cơ quan Việt Nam). ICAO, ISO có bản quyền: bạn tự nạp."):
+            _search(db, paths, "standards")
+        _confirm_standard(db)
         device = st.text_input("Loại thiết bị", key="std_device", placeholder="ví dụ: cảm biến gió")
         rows = standards.clauses(db, device or None)
         if rows:
@@ -265,6 +313,12 @@ def render(db, paths, project: str) -> None:
     st.caption("Nạp datasheet, manual ở tab Dữ liệu đầu vào (loại “Thiết bị”).")
     if st.button("Đọc file mới vào kho thiết bị", icon=":material/memory:"):
         _ingest(db, paths, "equipment")
+    with st.expander("Tìm datasheet công khai trên mạng", icon=":material/travel_explore:"):
+        device = st.text_input("Loại thiết bị", key="eq_find_device", placeholder="ví dụ: cảm biến tầm nhìn")
+        vendor = st.text_input("Hãng (cách nhau bằng dấu ;, để trống thì tìm các hãng quen)", key="eq_find_vendor")
+        if st.button("Tìm datasheet trên mạng rồi đọc vào kho", icon=":material/search:"):
+            _search(db, paths, "equipment", device=device.strip() or "tất cả loại cảm biến AWOS",
+                    vendors=[v.strip() for v in vendor.split(";") if v.strip()] or None)
     c1, c2, c3 = st.columns(3)
     rows = equipment.find(db, c1.text_input("Hãng", key="eq_vendor") or None,
                           c2.text_input("Model", key="eq_model") or None,

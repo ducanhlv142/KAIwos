@@ -8,6 +8,7 @@ from kaiwos.agents.extract import CATEGORIES
 from kaiwos.db import Database
 from kaiwos.kho import documents as docs
 from kaiwos.llm import LLMClient
+from kaiwos.match import compare
 
 _FIELDS = ("vendor", "model", "version", "part_number", "device_type", "name", "value", "unit", "condition", "quote")
 
@@ -58,7 +59,9 @@ def ingest(db: Database, llm: LLMClient, folders: list[Path], kho_dir: Path, **k
 
 
 def _key(r: dict) -> tuple:
-    return tuple(canon(r[k]) for k in ("vendor", "model", "version", "name", "condition"))
+    """Sai số tốc độ (m/s) và sai số hướng (°) cùng tên 'accuracy' nhưng là hai đại lượng, không phải mâu thuẫn."""
+    return (*(canon(r[k]) for k in ("vendor", "model", "version", "name")), compare.condition(r["condition"]),
+            compare.dimension(r["unit"]))
 
 
 def evaluate(rows: list[dict]) -> list[dict]:

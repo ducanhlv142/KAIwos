@@ -51,6 +51,17 @@ def _convert(values: list[float], unit: str, param: str) -> tuple[str, list[floa
     return dim, [round((v + offset) * k, 6) for v in values]
 
 
+def dimension(unit: str | None) -> str:
+    """Đại lượng của đơn vị đã biết; đơn vị lạ hoặc không có thì gộp chung một nhóm."""
+    return _UNITS.get(_unit(unit), ("", 1.0, 0))[0]
+
+
+def condition(text: str | None) -> str:
+    """Điều kiện đo viết khác kiểu nhưng cùng nghĩa: '50 m – 1500 m', '50m to 1500m'. Không suy diễn gì thêm."""
+    s = re.sub(r"\s(?:to|đến|tới)\s", "-", squash(text or ""))
+    return re.sub(r"\s+", "", re.sub(r"[–—−]", "-", s)).replace("²", "2")
+
+
 def _result(result: str, reason: str, used: list[dict]) -> dict:
     return {"result": result, "reason": reason, "params": used}
 
@@ -83,11 +94,13 @@ def check(cond: dict, params: list[dict]) -> dict:
         if not same:
             return _result("CHUA_RO", f"Datasheet dùng đơn vị khác loại với '{cond.get('unit')}'", rows)
         rows = same
-    if len({(squash(p["value"]), _unit(p["unit"]), squash(p["condition"] or "")) for p in rows}) > 1 \
+    want_cond = condition(cond.get("condition"))
+    rows = [p for p in rows if want_cond and condition(p["condition"]) == want_cond] or rows      # đúng điều kiện trước
+    if len({(squash(p["value"]), _unit(p["unit"]), condition(p["condition"])) for p in rows}) > 1 \
             or any(p["status"] == "MAU_THUAN" for p in rows):
         return _result("CHUA_RO", "Datasheet có nhiều giá trị khác nhau cho thông số này", rows)
     p = rows[0]
-    want_cond, has_cond = squash(cond.get("condition") or ""), squash(p["condition"] or "")
+    has_cond = condition(p["condition"])
     if want_cond and want_cond != has_cond:
         return _result("CHUA_RO", f"Khác điều kiện đo: yêu cầu '{cond['condition']}', datasheet "
                                   f"'{p['condition'] or 'không nêu'}'", [p])

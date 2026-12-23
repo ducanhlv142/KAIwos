@@ -9,7 +9,7 @@ from kaiwos.agents.agent1 import read_boq_rows
 from kaiwos.compete import analysis, facts
 from kaiwos.db import Database
 from kaiwos.kho import equipment
-from kaiwos.match import compare
+from kaiwos.match import compare, reviews
 from kaiwos.match import report as match_report
 from kaiwos.pricing.equipment import has_child_of_same_kind, is_group_header
 from kaiwos.pricing import fx, records
@@ -149,19 +149,18 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
             models.setdefault((p["device_type"], p["vendor"], p["model"], p["version"] or ""), []).append(p)
     candidates: dict[str, list] = {}
     checked: dict[tuple, dict] = {}
+    settled = reviews.load(db, project)
     for (dtype, vendor, model, version), params in models.items():
+        cid = reviews.model_id(vendor, model, version)
         results, evidence, exceed = {}, [], 0
         for r in by_type.get(dtype, []):
-            parts = [compare.check(c, params) for c in r["conditions"]]
-            res = compare.combine(r["logic"], parts)
-            if res in ("DAT", "CO_DIEU_KIEN") and any(p["page"] for x in parts for p in x["params"]):
+            got = reviews.judge(r, params, cid, settled)
+            res = got["result"]
+            if res in ("DAT", "CO_DIEU_KIEN"):                  # judge đã đòi trang datasheet hoặc người duyệt
                 evidence.append(r["code"])
-                exceed += _exceeds(r, params)
-            elif res == "DAT":
-                res = "CHUA_RO"
+                exceed += 0 if got["review"] else _exceeds(r, params)
             results[r["code"]] = res
         price, cost, src = price_of(vendor, model)
-        cid = " ".join(filter(None, (vendor, model, version)))
         checked[(dtype, cid)] = results
         got = list(results.values())
         candidates.setdefault(dtype, []).append(

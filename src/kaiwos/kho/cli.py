@@ -1,7 +1,6 @@
 """Lệnh `kaiwos equipment ...` và `kaiwos standards ...`."""
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -160,17 +159,13 @@ def standards_confirm(number: str,
     from kaiwos.kho import standards
     from kaiwos.legal import Registry
 
-    reg = Registry(standards.REGISTRY_PATH)
-    entry = standards.registry_entry(reg, number)
-    if not entry:
-        typer.echo(f"Không có '{number}' trong {standards.REGISTRY_PATH.name}; thêm vào file đó trước.")
-        raise typer.Exit(1)
+    db, _, _ = _open(False, "")
     try:
-        reg.mark_verified(entry["doc_no"], status, date.today(), source)
+        message = standards.confirm(db, Registry(standards.REGISTRY_PATH), number, status, source)
     except ValueError as e:
         typer.echo(str(e))
         raise typer.Exit(1)
-    typer.echo(f"{entry['doc_no']}: {reg.check(entry['doc_no']).message}")
+    typer.echo(message)
 
 
 @standards_app.command("report")

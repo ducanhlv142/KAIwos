@@ -72,6 +72,11 @@ MIGRATIONS: dict[int, list[str]] = {
     # hồ sơ đối thủ dùng chung mọi dự án: phân tích một lần, chỉ làm lại khi có tin mới
     9: ["""CREATE TABLE competitor_profiles (competitor TEXT PRIMARY KEY, facts_hash TEXT NOT NULL,
              strengths TEXT NOT NULL, weaknesses TEXT NOT NULL, created_at TEXT NOT NULL)"""],
+    # người duyệt dòng đối chiếu code không tự kết luận được; người nhập phần giá còn thiếu
+    10: ["""CREATE TABLE match_reviews (project TEXT NOT NULL, req_key TEXT NOT NULL, model TEXT NOT NULL,
+              result TEXT NOT NULL, basis TEXT NOT NULL, offer TEXT, proof TEXT, reviewer TEXT NOT NULL,
+              created_at TEXT NOT NULL, PRIMARY KEY (project, req_key, model))""",
+         "ALTER TABLE unit_prices ADD COLUMN edited_by TEXT"],
 }
 
 

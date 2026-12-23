@@ -58,3 +58,224 @@ def test_evaluation_method_belongs_to_one_project(root):
     assert data.evaluation_of(old, "AWOS-04")["page"] == 45 and data.evaluation_of(old, "Phú Quốc") is None
     new = {"plans": {"evaluation": {"Phú Quốc": {"method": "gia_thap_nhat", "page": 7}}}}
     assert data.evaluation_of(new, "Phú Quốc")["page"] == 7 and data.evaluation_of(new, "AWOS-04") is None
+
+
+# ---------- đối chiếu kỹ thuật không còn kẹt ở "Chưa rõ" ----------
+def _kho(db, rows):
+    s = db.add_source(file_path="d.pdf", sha256="d")
+    db.conn.execute("INSERT INTO documents(id,kind,sha256,source_id,title,file_path,pages,added_at) "
+                    "VALUES (1,'thiet_bi','d',?,'d.pdf','d.pdf',1,'x')", (s,))
+    for device, model, name, value, unit, cond in rows:
+        db.conn.execute("INSERT INTO equipment_params(document_id,vendor,model,device_type,name,value,unit,condition,"
+                        "page,quote,created_at) VALUES (1,'Acme',?,?,?,?,?,?,1,'q','x')",
+                        (model, device, name, value, unit, cond))
+
+
+def _doc(db, tmp_path, *reqs, role="BCNCKT", name="bc.txt"):
+    import json
+
+    from kaiwos.llm import FakeClient
+    from kaiwos.match import requirements as rq
+
+    f = tmp_path / name
+    f.write_text("\n".join(r["quote"] for r in reqs), encoding="utf-8")
+    rq.read(db, FakeClient([json.dumps({"requirements": list(reqs)})]), "P", f, role=role)
+    if role == "HSMT":
+        rq.confirm(db, "P", name)
+
+
+def _yc(text, device, param, op, value, unit=None, cond=None):
+    return {"item": device, "device_type": device, "requirement": text, "quote": text, "logic": "VÀ",
+            "conditions": [{"param": param, "op": op, "value": value, "value_max": None, "unit": unit, "condition": cond}]}
+
+
+NEW = _yc("Thiết bị đo gió phải mới 100%", "cảm biến gió", "yeu_cau_chung", "text", "mới 100%")
+SPEED = _yc("Sai số tốc độ gió không quá 0,5 m/s", "cảm biến gió", "accuracy", "<=", "0,5", "m/s")
+
+
+def _results(db):
+    from kaiwos.match import report as mr
+
+    return [r["result"] for r in mr.matrix(db, "P")[2]]
+
+
+def test_speed_and_direction_accuracy_are_not_a_conflict(tmp_path):
+    with Database(":memory:") as db:
+        _kho(db, [("cảm biến gió", "W1", "accuracy", "0.3", "m/s", None), ("cảm biến gió", "W1", "accuracy", "3", "°", None),
+                  ("cảm biến gió", "W2", "accuracy", "0.3", "m/s", None), ("cảm biến gió", "W2", "accuracy", "0.9", "m/s", None)])
+        _doc(db, tmp_path, SPEED)
+        assert _results(db) == ["DAT", "CHUA_RO"]                    # W2: hai tài liệu nói khác nhau thật
+
+
+def test_value_at_the_required_condition_is_used(tmp_path):
+    with Database(":memory:") as db:
+        _kho(db, [("tầm nhìn/RVR", "V1", "accuracy", "10", "%", "50 m – 1500 m"),
+                  ("tầm nhìn/RVR", "V1", "accuracy", "20", "%", "1500 m - 10000 m")])
+        _doc(db, tmp_path, _yc("Sai số 10 % ở 50-1500 m", "tầm nhìn/RVR", "accuracy", "<=", "10", "%", "50 m - 1500 m"),
+             _yc("Sai số 10 % ở 1500-10000 m", "tầm nhìn/RVR", "accuracy", "<=", "10", "%", "1500 m - 10000 m"),
+             _yc("Sai số 10 %", "tầm nhìn/RVR", "accuracy", "<=", "10", "%"))
+        assert _results(db) == ["DAT", "KHONG_DAT", "CHUA_RO"]
+
+
+def test_person_can_settle_a_qualitative_requirement(tmp_path):
+    from kaiwos.match import requirements as rq
+    from kaiwos.match import reviews
+
+    with Database(":memory:") as db:
+        _kho(db, [("cảm biến gió", "W1", "accuracy", "0.3", "m/s", None)])
+        _doc(db, tmp_path, NEW, SPEED)
+        assert _results(db) == ["CHUA_RO", "DAT"]
+        req = rq.active(db, "P")[1][0]
+        with pytest.raises(ValueError, match="căn cứ"):
+            reviews.save(db, "P", req, "Acme W1", "DAT", basis=" ", reviewer="Đức")
+        reviews.save(db, "P", req, "Acme W1", "DAT", basis="cam kết của hãng", reviewer="Đức")
+        assert _results(db) == ["DAT", "DAT"]
+        snap = data.snapshot(db, "P", None, tmp_path / "khong.xlsx", {})
+        assert snap["candidates"]["cảm biến gió"][0]["unclear"] == 0
+        reviews.remove(db, "P", req, "Acme W1")
+        assert _results(db) == ["CHUA_RO", "DAT"]
+
+
+def test_review_never_hides_a_failure_and_expires_when_the_threshold_changes(tmp_path):
+    from kaiwos.match import requirements as rq
+    from kaiwos.match import reviews
+
+    with Database(":memory:") as db:
+        _kho(db, [("cảm biến gió", "W1", "accuracy", "0.6", "m/s", None)])
+        _doc(db, tmp_path, SPEED)
+        with pytest.raises(ValueError, match="Không đạt"):
+            reviews.save(db, "P", rq.active(db, "P")[1][0], "Acme W1", "DAT", basis="b", reviewer="Đức", current="KHONG_DAT")
+        soft = _yc("Có chống sét 10 kA", "cảm biến gió", "surge", ">=", "10", "kA")
+        _doc(db, tmp_path, soft, name="b2.txt")
+        reviews.save(db, "P", rq.active(db, "P")[1][0], "Acme W1", "DAT", basis="b", reviewer="Đức")
+        assert _results(db) == ["DAT"]
+        _doc(db, tmp_path, _yc("Có chống sét 20 kA", "cảm biến gió", "surge", ">=", "20", "kA"), role="HSMT", name="h.txt")
+        assert _results(db) == ["CHUA_RO"]
+
+
+# ---------- người nhập phần giá còn thiếu ----------
+def _price(db, **kw):
+    s = db.add_source(file_path="hd.pdf", sha256="hd")
+    return db.add_price("P", s, **{"category": "ánh sáng nền", "item_name": "Thiết bị đo ánh sáng nền", "unit": "",
+                                   "price_orig": 350e6, "currency": "VND", "evidence": "350 triệu", "confidence": "Thấp", **kw})
+
+
+def test_missing_price_fields_can_be_filled_by_a_person():
+    from kaiwos.pricing import manual, records
+
+    with Database(":memory:") as db:
+        pid = _price(db, vendor="Alpha")
+        status = lambda: records.evaluate(db.unit_prices("P"), {})[0]["status"]
+        values = {"unit": "bộ", "scope_level": "bo", "phu_kien": True, "lap_dat": False, "vat_included": False,
+                  "price_date": "2025-03-05", "vendor": "Hãng khác"}
+        with pytest.raises(ValueError, match="căn cứ"):
+            manual.fill(db, pid, values, who="Đức", basis="")
+        got = manual.fill(db, pid, values, who="Đức", basis="phụ lục hợp đồng trang 4")
+        assert "vendor" not in got and status() == "THAM_KHAO"       # không ghi đè; số vẫn chưa được đối chiếu
+        manual.fill(db, pid, {}, who="Đức", basis="đối chiếu bản giấy", verified=True)
+        row = db.unit_prices("P")[0]
+        assert status() == "DUNG_DUOC" and row["vendor"] == "Alpha" and "phụ lục hợp đồng trang 4" in row["notes"]
+        assert row["edited_by"] == "Đức"
+        with pytest.raises(ValueError):
+            manual.fill(db, pid, {"price_orig": 1}, who="Đức", basis="x")
+
+
+def test_reextract_keeps_prices_edited_by_a_person(tmp_path):
+    from kaiwos.llm import FakeClient
+    from kaiwos.pricing import manual, reextract
+
+    with Database(":memory:") as db:
+        pid = _price(db, extract_version=0)
+        manual.fill(db, pid, {"unit": "bộ"}, who="Đức", basis="x")
+        rep = reextract.reextract(db, FakeClient([]), "P")
+        assert db.unit_prices("P")[0]["id"] == pid and any("nhập tay" in x for x in rep.lost)
+
+
+def test_statement_uses_the_review_but_not_its_internal_basis(tmp_path):
+    import docx
+    import test_statement as ts
+
+    from kaiwos.match import requirements as rq
+    from kaiwos.match import reviews
+    from kaiwos.statement import build
+
+    warranty = _yc("Bảo hành 24 tháng", "bảo hành", "yeu_cau_chung", "text", "24 tháng")
+    with Database(":memory:") as db:
+        _doc(db, tmp_path, NEW, warranty, role="HSMT", name="h.txt")
+        ts._kho(db)
+        ts._approve(db)
+        by = {r["quote"]: r for r in rq.active(db, "P")[1]}
+        reviews.save(db, "P", by[NEW["quote"]], "Omega NEW-W1", "DAT", basis="anh X nói miệng", reviewer="Đức",
+                     offer="Hàng mới 100%", proof="Thư cam kết của hãng")
+        reviews.save(db, "P", by[warranty["quote"]], reviews.NO_MODEL, "DAT", basis="giám đốc chốt", reviewer="Đức",
+                     offer="Bảo hành 24 tháng", proof="Cam kết bảo hành")
+        with pytest.raises(ValueError, match="model"):          # cảm biến thì phải duyệt cho một model cụ thể
+            reviews.save(db, "P", by[NEW["quote"]], reviews.NO_MODEL, "DAT", basis="b", reviewer="Đức")
+        out = build.make(db, "P", ts._template(tmp_path / "t").parent, tmp_path / "out")
+    assert out["pending"] == 0
+    cells = [c.text for r in docx.Document(str(out["docx"])).tables[0].rows for c in r.cells]
+    text = " ".join(cells)
+    assert cells.count("Đáp ứng") == 2 and "Thư cam kết của hãng" in text and "Bảo hành 24 tháng" in text
+    assert "nói miệng" not in text and "giám đốc" not in text
+
+
+def test_standard_outside_the_list_can_be_confirmed_once_its_file_is_in_store(tmp_path):
+    from kaiwos.kho import standards
+    from kaiwos.legal import Registry
+
+    reg = Registry(tmp_path / "reg.yaml")
+    with Database(":memory:") as db:
+        with pytest.raises(ValueError):
+            standards.confirm(db, reg, "TCCS 99:2025", "con_hieu_luc")
+        s = db.add_source(file_path="t.pdf", sha256="t")
+        db.conn.execute("INSERT INTO documents(kind,sha256,source_id,title,file_path,pages,meta,added_at) VALUES "
+                        "('tieu_chuan','t',?,'t.pdf','t.pdf',1,?,'x')", (s, '{"number": "TCCS 99:2025", "title": "Giả lập"}'))
+        standards.confirm(db, reg, "TCCS 99:2025", "con_hieu_luc")
+    assert standards.status_text(Registry(tmp_path / "reg.yaml"), "TCCS 99:2025")[0]
+
+
+def _app(project="P"):
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/kaiwos/app.py"), default_timeout=60).run()
+    at.text_input(key="project").set_value(project).run()
+    return at
+
+
+def test_web_can_review_a_requirement_and_fill_a_price(tmp_path):
+    from kaiwos.config import get_paths
+    from kaiwos.pricing import records
+    from kaiwos.storage import open_database
+
+    db = open_database(get_paths())
+    _kho(db, [("cảm biến gió", "W1", "accuracy", "0.3", "m/s", None)])
+    _doc(db, tmp_path, NEW, SPEED)
+    pid = _price(db)
+    db.conn.commit()
+
+    at = _app()
+    next(b for b in at.button_group if b.key == "kho_kind").set_value("Đối chiếu").run()
+    at.multiselect(key="rv_rows").set_value([at.multiselect(key="rv_rows").options[0]])
+    at.text_input(key="rv_basis").set_value("cam kết của hãng")
+    at.text_input(key="rv_who").set_value("Đức")
+    next(b for b in at.button if b.label == "Ghi kết quả duyệt").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert _results(db) == ["DAT", "DAT"]
+
+    at.selectbox(key="pf_pick").select_index(0).run()
+    at.text_input(key=f"pf_vendor_{pid}").set_value("Alpha")
+    at.text_input(key="pf_who").set_value("Đức")
+    at.text_input(key="pf_basis").set_value("phụ lục hợp đồng")
+    next(b for b in at.button if b.label == "Lưu phần bổ sung").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert records.evaluate(db.unit_prices("P"), {})[0]["vendor"] == "Alpha"
+    db.close()
+
+
+@pytest.mark.parametrize("kind, label", [("Thiết bị", "Tìm datasheet trên mạng rồi đọc vào kho"),
+                                         ("Tiêu chuẩn", "Tìm tiêu chuẩn công khai rồi đọc vào kho")])
+def test_web_has_search_buttons_for_both_stores(kind, label):
+    at = _app()
+    next(b for b in at.button_group if b.key == "kho_kind").set_value(kind).run()
+    assert not at.exception and label in [b.label for b in at.button]

@@ -37,6 +37,10 @@ def reextract(db: Database, llm: LLMClient, project: str, system: str = "") -> R
     rep = Report()
     for src in _stale_sources(db, project):
         name = src["url"] or src["file_path"]
+        if db.conn.execute("SELECT 1 FROM unit_prices WHERE source_id=? AND project=? AND edited_by IS NOT NULL",
+                           (src["id"], project)).fetchone():
+            rep.lost.append(f"{name}: có đơn giá đã nhập tay, giữ nguyên, không bóc lại")
+            continue
         raw = Path(src["raw_path"]) if src["raw_path"] else None
         if raw is None or not raw.is_file():
             rep.lost.append(f"{name}: không còn bản gốc, đơn giá giữ ở mức tham khảo")

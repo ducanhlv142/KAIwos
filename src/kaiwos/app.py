@@ -15,7 +15,7 @@ import streamlit as st
 from kaiwos.plans import btl_ui
 from kaiwos import flow
 from kaiwos.config import ROOT, get_paths, project_file, project_folder, settings
-from kaiwos.kho import ui as kho_ui
+from kaiwos.kho import duyet_ui, ui as kho_ui
 from kaiwos.pricing import fx, records
 from kaiwos.storage import list_runs, open_database
 from kaiwos.ui_theme import agent_cards_html, hero_html, last_runs, loading_html
@@ -273,6 +273,8 @@ with tab_data:
             st.dataframe(table, hide_index=True, placeholder="—", alt="Danh sách mức giá và thông tin còn thiếu",
                          column_config={"Giá gốc": st.column_config.NumberColumn(format="localized"),
                                         "Quy đổi (VNĐ)": st.column_config.NumberColumn(format="localized")})
+
+    duyet_ui.price_form(db, prices)
 
     with st.expander("Tỷ giá", icon=":material/currency_exchange:"):
         for r in fx.rates(db).values():

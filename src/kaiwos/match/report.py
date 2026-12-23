@@ -5,7 +5,7 @@ from pathlib import Path
 
 from kaiwos.db import Database
 from kaiwos.kho import equipment
-from kaiwos.match import compare
+from kaiwos.match import compare, reviews
 from kaiwos.match import requirements as rq
 from kaiwos.writers import Col, Meta, SheetSpec, write_xlsx
 
@@ -36,27 +36,26 @@ def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[di
     several = len({r["doc_title"] for r in reqs}) > 1
     for r in reqs:
         r["where"] = (f"{r['doc_title']}, " if several else "") + _where(r)      # số trang chỉ có nghĩa kèm tên file
-    rows = []
+    rows, settled = [], reviews.load(db, project)
     for r in reqs:
         base = {"code": r["code"], "device_type": r["device_type"], "requirement": r["requirement"],
                 "need": f" {r['logic']} ".join(_ask(c) for c in r["conditions"]), "req_where": r["where"]}
         found = [(k, v) for k, v in models.items() if k[0] == r["device_type"]]
         if not found:
-            rows.append({**base, "model": "(chưa có trong kho)", "result": "CHUA_RO",
-                         "reason": "Kho chưa có model thuộc loại thiết bị này", "page": None, "link": None})
+            got = reviews.judge(r, [], reviews.NO_MODEL, settled)
+            rows.append({**base, "model": "(chưa có trong kho)", "model_id": reviews.NO_MODEL, "result": got["result"],
+                         "reason": got["reason"] or "Kho chưa có model thuộc loại thiết bị này", "page": None,
+                         "link": None, "reviewer": (got["review"] or {}).get("reviewer", ""), "req": r})
         for (_, vendor, model, version), params in found:
-            parts = [compare.check(c, params) for c in r["conditions"]]
-            result = compare.combine(r["logic"], parts)
-            used = [p for part in parts for p in part["params"] if p["page"]]
-            if result == "DAT" and not used:
-                result = "CHUA_RO"
-            src = used[0] if used else None
+            name = reviews.model_id(vendor, model, version)
+            got = reviews.judge(r, params, name, settled)
+            src = got["used"][0] if got["used"] else None
             link = None
             if src:
                 path = Path(src["file_path"])
                 link = src["url"] or (path.resolve().as_uri() if path.exists() else str(path))
-            rows.append({**base, "model": " ".join(filter(None, (vendor, model, version))), "result": result,
-                         "reason": "; ".join(dict.fromkeys(p["reason"] for p in parts)),
+            rows.append({**base, "model": name, "model_id": name, "result": got["result"],
+                         "reason": got["reason"], "reviewer": (got["review"] or {}).get("reviewer", ""), "req": r,
                          "page": src["page"] if src else None, "link": link})
     for row in rows:
         row["result_vi"] = compare.RESULT_VI[row["result"]]
@@ -75,8 +74,9 @@ def write_matrix(out_dir: Path, db: Database, project: str) -> Path:
                ("Đã đọc hết tài liệu", "Có" if doc["done"] else "CHƯA – bấm trích yêu cầu lần nữa để đọc tiếp"),
                ("Số yêu cầu kỹ thuật", len(reqs)), ("Lượt đối chiếu: Đạt", count("DAT")),
                ("Không đạt", count("KHONG_DAT")), ("Có điều kiện", count("CO_DIEU_KIEN")), ("Chưa rõ", len(unclear)),
+               ("Dòng do người duyệt", sum(bool(r["reviewer"]) for r in rows)),
                ("Yêu cầu có trích dẫn không khớp nguyên văn", len(lost)),
-               ("Việc cần làm tiếp", "Nạp datasheet thiết bị định chào, rồi xử lý sheet Con_chua_ro" if unclear
+               ("Việc cần làm tiếp", "Nạp datasheet thiết bị định chào, rồi duyệt các dòng ở sheet Con_chua_ro (tab Thiết bị & tiêu chuẩn, mục Đối chiếu)" if unclear
                 else "Rà soát các dòng Không đạt và Có điều kiện")]
     sheets = [
         SheetSpec("Tom_tat", [Col("Mục", "k", width=48), Col("Kết quả", "v", width=80)],
@@ -84,7 +84,8 @@ def write_matrix(out_dir: Path, db: Database, project: str) -> Path:
         SheetSpec("Ma_tran", [
             Col("Mã yêu cầu", "code", width=13), Col("Loại thiết bị", "device_type", width=18),
             Col("Yêu cầu", "requirement", width=50), Col("Ngưỡng", "need", width=36), Col("Model", "model", width=28),
-            Col("Kết quả", "result_vi", width=14), Col("Lý do", "reason", width=60), Col("Trang datasheet", "page", "int", 10),
+            Col("Kết quả", "result_vi", width=14), Col("Lý do", "reason", width=60), Col("Người duyệt", "reviewer", width=16),
+            Col("Trang datasheet", "page", "int", 10),
             Col("Nguồn", "link", "link", 45)], rows, title=title),
         SheetSpec("Yeu_cau", [
             Col("Mã", "code", width=13), Col("Hạng mục", "item", width=28), Col("Loại thiết bị", "device_type", width=18),

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from kaiwos.agents.extract import CATEGORIES
@@ -10,6 +10,7 @@ from kaiwos.config import ROOT
 from kaiwos.db import Database
 from kaiwos.kho import documents as docs
 from kaiwos.legal import Registry
+from kaiwos.legal.registry import norm_no
 from kaiwos.llm import LLMClient
 
 REGISTRY_PATH = ROOT / "config" / "standards_registry.yaml"
@@ -46,6 +47,23 @@ def status_text(registry: Registry, number: str | None) -> tuple[bool, str]:
         return False, "Chưa xác minh (chưa có trong danh mục tiêu chuẩn)"
     v = registry.check(d["doc_no"])
     return v.citable, v.message
+
+
+def confirm(db: Database, registry: Registry, number: str, status: str, source: str | None = None) -> str:
+    """NGƯỜI xác nhận hiệu lực (ngày hôm nay). Văn bản ngoài danh mục (tiêu chuẩn cơ sở, của đơn vị…) được thêm vào
+    danh mục khi đã có file trong kho; không có file thì từ chối."""
+    entry = registry_entry(registry, number)
+    if entry is None:
+        doc = next((d for d in docs.documents(db, "tieu_chuan")
+                    if number_key(d["meta"].get("number") or d["title"]) == number_key(number)), None)
+        if doc is None:
+            raise ValueError(f"'{number}' chưa có trong danh mục và chưa có file trong kho: nạp văn bản trước")
+        entry = {"doc_no": number.strip(), "title": doc["meta"].get("title") or doc["title"],
+                 "edition": doc["meta"].get("edition"), "status": "chua_xac_minh", "verified_on": None,
+                 "source_url": doc["url"], "note": "Người dùng thêm từ file đã nạp"}
+        registry.docs[norm_no(entry["doc_no"])] = entry
+    registry.mark_verified(entry["doc_no"], status, date.today(), source)
+    return f"{entry['doc_no']}: {registry.check(entry['doc_no']).message}"
 
 
 def _saver(db: Database):
