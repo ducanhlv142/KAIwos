@@ -172,12 +172,13 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
     settled = reviews.load(db, project)
     for (dtype, vendor, model, version), params in models.items():
         cid = reviews.model_id(vendor, model, version)
-        results, evidence, exceed = {}, [], 0
+        results, evidence, reviewed, exceed = {}, [], [], 0
         for r in by_type.get(dtype, []):
             got = reviews.judge(r, params, cid, settled)
             res = got["result"]
             if res in ("DAT", "CO_DIEU_KIEN"):                  # judge đã đòi trang datasheet hoặc người duyệt
                 evidence.append(r["code"])
+                reviewed += [r["code"]] if got["review"] else []
                 exceed += 0 if got["review"] else _exceeds(r, params)
             results[r["code"]] = res
         price, cost, src = price_of(vendor, model)
@@ -186,7 +187,7 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
         candidates.setdefault(dtype, []).append(
             {"id": cid, "vendor": vendor, "model": model, "fail": got.count("KHONG_DAT"),
              "unclear": got.count("CHUA_RO") if got else 0, "passed": len(got) - got.count("KHONG_DAT") - got.count("CHUA_RO"),
-             "evidence": evidence, "exceed": exceed, "beats": 0, "price": price, "cost": cost, "price_src": src,
+             "evidence": evidence, "reviewed": reviewed, "exceed": exceed, "beats": 0, "price": price, "cost": cost, "price_src": src,
              "unclear_reqs": [c for c, x in results.items() if x == "CHUA_RO"]})
         if company:
             apply_vtd(company, candidates[dtype][-1], vendor, model)

@@ -289,7 +289,7 @@ def _score(snap: dict, plan: dict, refs: dict) -> dict:
     if unscored:
         reasons.append("Chưa chấm: " + ", ".join(unscored))
     if not refs["usable_scale"]:
-        reasons.append("Đã có HSMT: cần khai báo phương pháp đánh giá theo HSMT (kèm trang) trong settings.yaml")
+        reasons.append("Đã có HSMT: cần khai phương pháp đánh giá theo HSMT (kèm trang) trong config/settings.yaml, mục plans.evaluation, ghi đúng tên dự án")
     return {"code": plan.get("code"), "tier": 0 if m["failed"] else 2 if not reasons else 1, "scores": scores,
             "total": m["total"], "no_price": m["no_price"], "reasons": reasons, "comparable": comparable}
 

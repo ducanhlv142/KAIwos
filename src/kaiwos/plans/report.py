@@ -19,11 +19,17 @@ _TIER = {2: "Hợp lệ", 1: "Tạm tính", 0: "Không hợp lệ"}
 
 
 def _money(v) -> str:
-    return "chưa có" if v is None else f"{v:,.0f}".replace(",", ".") + " ₫"
+    return "chưa có" if v is None else f"{v:,.0f}".replace(",", ".") + "\u00a0₫"
 
 
 def _cands(snap: dict) -> dict:
     return {c["id"]: c for cs in snap["candidates"].values() for c in cs}
+
+
+def _proof(c: dict, total: int) -> str:
+    by_person = len(c.get("reviewed") or [])
+    return (f"{len(c['evidence']) - by_person}/{total} yêu cầu có trang datasheet"
+            + (f", {by_person} do người duyệt" if by_person else ""))
 
 
 def _config_rows(snap: dict, plan: dict) -> list[dict]:
@@ -35,7 +41,7 @@ def _config_rows(snap: dict, plan: dict) -> list[dict]:
         price, cost = (c["price"], c["cost"]) if c else (lp.get("price"), lp.get("cost"))
         if ln["device_type"] not in EQUIPMENT:
             price, cost = lp.get("price"), lp.get("cost")
-        proof = f"{len(c['evidence'])}/{len(snap['reqs'].get(ln['device_type'], []))} yêu cầu có trang datasheet" if c else ""
+        proof = _proof(c, len(snap["reqs"].get(ln["device_type"], []))) if c else ""
         price = unit.get(ln["key"])
         basis = src.get(ln["key"]) or {}
         out.append({"exw": basis.get("exw"), "imported": basis.get("imported"), "service": basis.get("service"),
@@ -266,7 +272,7 @@ def _item_table(snap: dict, base: dict, cheap: dict) -> list[tuple]:
                      _money(both[0] - both[1]) if None not in both else "chưa có"])
     rows.append(["Tổng cộng", "", "", _money(sums[0]), "", _money(sums[1]), _money(sums[0] - sums[1])])
     return [("table", ["Hạng mục", "Số lượng", f"{base['code']} (baseline)", "Thành tiền", f"{cheap['code']} (rẻ nhất)",
-                       "Thành tiền", "Chênh lệch"], rows)]
+                       "Thành tiền", "Chênh lệch"], rows, (3.0, 1.5, 2.1, 2.5, 2.1, 2.5, 2.3))]
 
 
 def _verdict(c: dict, now: dict | None) -> str:
@@ -295,7 +301,8 @@ def _option_table(snap: dict, base: dict) -> list[tuple]:
             rows.append([dtype, c["id"], _money(c["price"]), c["price_src"] or "–", f"{c['passed']}/{total}", _verdict(c, now)])
         if not found:
             rows.append([dtype, "(kho chưa có model nào)", "chưa có", "–", "–", "Cần nạp datasheet"])
-    return [("table", ["Loại thiết bị", "Model", "Đơn giá", "Nguồn giá", "Đạt yêu cầu", "Nhận xét"], rows)] if rows else []
+    return [("table", ["Loại thiết bị", "Model", "Đơn giá", "Nguồn giá", "Đạt yêu cầu", "Nhận xét"], rows,
+             (2.3, 2.7, 2.5, 1.9, 1.6, 5.0))] if rows else []
 
 
 def _profit_table(snap: dict, plan: dict) -> list[tuple]:
@@ -312,14 +319,15 @@ def _profit_table(snap: dict, plan: dict) -> list[tuple]:
         rows.append([x["item"][:80], _money(cost), _money(sell), _money(floor), _money(sell - cost)])
     rows.append(["Tổng các mục có giá vốn", *(_money(v) for v in total), _money(total[1] - total[0])])
     note = [("p", f"{missing} hạng mục chưa có giá vốn nên chưa nằm trong tổng: đây chưa phải lợi nhuận của cả gói.")] if missing else []
-    return [("table", ["Hạng mục", "Giá vốn", "Giá chào", "Giá sàn thương lượng", "Lợi nhuận gộp"], rows), *note]
+    return [("table", ["Hạng mục", "Giá vốn", "Giá chào", "Giá sàn thương lượng", "Lợi nhuận gộp"], rows,
+             (4.4, 2.9, 2.9, 2.9, 2.9)), *note]
 
 
 def _rank_table(plans: list[dict], res: dict) -> list[tuple]:
     names = {p["code"]: p["name"] for p in plans}
     rows = [[i, r["code"], names[r["code"]], _money(r["total"]), "chưa chấm" if r["scores"]["total"] is None else
              r["scores"]["total"], _TIER[r["tier"]]] for i, r in enumerate(res["price_rank"], 1)]
-    return [("table", ["Hạng", "Mã", "Phương án", "Tổng giá", "Điểm", "Loại"], rows)] if rows else \
+    return [("table", ["Hạng", "Mã", "Phương án", "Tổng giá", "Điểm", "Loại"], rows, (1.3, 1.5, 5.8, 3.0, 1.8, 2.6))] if rows else \
         [("p", "Chưa có phương án nào đủ giá để xếp hạng.")]
 
 

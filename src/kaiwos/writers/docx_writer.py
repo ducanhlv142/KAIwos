@@ -7,11 +7,11 @@ import docx
 from docx.enum.text import WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
+from docx.shared import Cm, Pt, RGBColor
 
 from .common import Meta
 
-# Khối nội dung: ("h", level, text) | ("p", text) | ("ul", [items]) | ("table", header, rows) | ("pagebreak",)
+# Khối nội dung: ("h", level, text) | ("p", text) | ("ul", [items]) | ("table", header, rows[, bề rộng cột cm]) | ("pagebreak",)
 Block = tuple
 
 
@@ -62,7 +62,7 @@ def write_docx(path: str | Path, title: str, meta: Meta, blocks: list[Block], to
             for it in b[1]:
                 d.add_paragraph(it, style="List Bullet")
         elif kind == "table":
-            _, header, rows = b
+            _, header, rows, *widths = b
             t = d.add_table(rows=1, cols=len(header))
             t.style = "Table Grid"
             for j, h in enumerate(header):
@@ -74,6 +74,15 @@ def write_docx(path: str | Path, title: str, meta: Meta, blocks: list[Block], to
                 cells = t.add_row().cells
                 for j, v in enumerate(row):
                     cells[j].text = "" if v is None else str(v)
+            if widths:                       # bảng nhiều số: chữ 10 và cột vừa số, không để số gãy dòng
+                t.autofit = False
+                for row in t.rows:
+                    for cell, w in zip(row.cells, widths[0]):
+                        cell.width = Cm(w)
+                        for r in (r for par in cell.paragraphs for r in par.runs):
+                            r.font.size = Pt(10)
+                for column, w in zip(t.columns, widths[0]):
+                    column.width = Cm(w)
             d.add_paragraph()
         elif kind == "pagebreak":
             d.add_page_break()

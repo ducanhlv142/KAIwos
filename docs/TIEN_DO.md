@@ -120,3 +120,23 @@ Chưa làm: nạp datasheet và đọc yêu cầu vẫn chỉ có ở dòng lệ
 - `gia_von.xlsx` có sheet `Cal` và `P&L` thì tính giá theo đúng công thức trong file; xuất `Gia_cho_Sales.xlsx` gồm hai sheet có công thức sống.
 - Đã đối chiếu với một bảng thật: giá chào, tổng chi phí, lãi tính toán khớp. Chưa chạy với bảng giá gói AWOS (chưa có).
 - Tab "Bảng tính lãi" trên web: tính ngay, xuất vào đúng file mẫu BTL. Đã đối chiếu bằng Excel với file thật. Chưa có bảng giá gói AWOS để chạy thật.
+
+## Rà soát theo file prompt (23/12/2026, nhánh fix/ra-soat-prompt, chưa merge)
+
+Đã sửa, mỗi lỗi có test tái hiện trong `tests/test_ra_soat.py`:
+- HSMT chấm theo giá thấp nhất làm sập bước phương án (chia cho 0).
+- Chưa khai cách chấm mà vẫn báo baseline.
+- Các dự án dùng chung bảng kê, giá vốn, cách chấm. Nay dự án khác mặc định dùng `input/du_an/<tên>/`.
+- Đối chiếu: sai số tốc độ và hướng gió bị coi là mâu thuẫn; không chọn giá trị đúng điều kiện đo.
+- 10 phương án chỉ khác lời văn. Nay mỗi phương án khác thiết bị; phương án sau phát triển từ baseline.
+
+Đã thêm:
+- Schema v10: `match_reviews`, `unit_prices.edited_by`. Người duyệt dòng "Chưa rõ", nhập phần giá còn thiếu trên web.
+- Nút tìm datasheet, tiêu chuẩn trên web; xác nhận hiệu lực cho tiêu chuẩn ngoài danh mục khi đã có file.
+- Báo cáo giá theo từng hạng mục, từng model. Phần viết hồ sơ nhận bằng chứng, sự kiện và điểm mạnh yếu của đối thủ.
+
+Tự quyết: một hướng khảo sát ra trùng thiết bị thì lấy lựa chọn kế tiếp; dòng "Không đạt" không cho duyệt tay;
+phương án liên danh giữ thiết bị của baseline và luôn nằm cuối.
+Mới thử bằng dữ liệu giả lập: chưa gọi Claude thật, chưa chạy trên CSDL thật, chưa có datasheet, HSMT, mẫu tuyên bố thật.
+Chưa làm: danh mục tiêu chuẩn chưa có văn bản Việt Nam (cần người dùng nạp); điều khoản tiêu chuẩn chưa được nối vào
+ma trận; tương thích giữa các thiết bị; gộp Agent 3 với bước phương án.

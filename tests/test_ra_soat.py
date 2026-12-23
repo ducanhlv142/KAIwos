@@ -380,3 +380,12 @@ def test_price_report_without_any_price_still_opens(tmp_path):
         c.update(price=None, cost=None, price_src="")
     plans, why = engine.build_plans(snap, 10)
     report.write_all(tmp_path, "P", snap, plans, engine.evaluate(snap, plans), why, {})
+
+
+def test_human_review_is_not_reported_as_a_datasheet_page():
+    snap = _big()
+    snap["candidates"]["khí áp"][0]["reviewed"] = ["YC-khí áp"]
+    plan = {"config": {ln["key"]: snap["candidates"][ln["key"]][0]["id"] for ln in snap["lines"]}, "participation": "Độc lập"}
+    proof = {r["key"]: r["proof"] for r in report._config_rows(snap, plan)}
+    assert proof["cảm biến gió"] == "1/1 yêu cầu có trang datasheet"
+    assert proof["khí áp"] == "0/1 yêu cầu có trang datasheet, 1 do người duyệt"

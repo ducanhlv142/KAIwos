@@ -13,7 +13,7 @@ KAIwos đi theo năm bước, bước sau dùng kết quả của bước trư�
 | **B1 – Giá và dữ liệu thiết bị** | Gom giá hợp đồng AWOS 3 năm gần nhất; đọc datasheet thiết bị; đối chiếu từng yêu cầu kỹ thuật với thiết bị | `Chi_tiet_gia.xlsx`, `Kho_thiet_bi.xlsx`, `Ma_tran_dap_ung_ky_thuat.xlsx` |
 | **B2 – Chiến lược và đối thủ** | Đánh giá gói thầu theo pháp luật và năng lực VTD; phân tích đối thủ và các đòn cạnh tranh hợp pháp | `A2_Danh_gia_va_chien_luoc.docx`, `Chien_luoc_canh_tranh.docx` |
 | **B3 – Bản chào đa phương án** | Ba mức giá chào (tiết kiệm, cân bằng, kỹ thuật cao) bằng công thức Excel | `A3_Ban_chao_da_phuong_an.xlsx` |
-| **Phương án hồ sơ** | Lập tối đa 10 phương án (cấu hình, giá, cách cạnh tranh, cách viết hồ sơ), chấm điểm và chọn bằng code | `So_sanh_10_phuong_an.xlsx`, `Ho_so_10_phuong_an.docx`, `Gia_cho_Sales.xlsx` |
+| **Phương án hồ sơ** | Lập tối đa 10 phương án: 4 phương án khảo sát, chọn baseline, 6 phương án sau phát triển từ baseline, tốt hơn thì thay; chấm và chọn bằng code | `So_sanh_10_phuong_an.xlsx`, `Ho_so_10_phuong_an.docx`, `Gia_cho_Sales.xlsx` |
 | **Tuyên bố đáp ứng** | Điền vào mẫu của dự án cũ, từng dòng yêu cầu của HSMT | `Tuyen_bo_dap_ung_<dự án>_v01.docx` và file truy vết |
 
 Nguyên tắc: **không bịa số liệu**. Mỗi con số có nguồn, trang và trích dẫn nguyên văn. Phép tính, đổi đơn vị, so ngưỡng, xếp hạng do chương trình làm; AI chỉ đọc tài liệu và viết lời nhận xét. Thiếu dữ liệu thì để trống và ghi rõ còn thiếu gì, không điền đại.
@@ -84,7 +84,8 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 
 | Thư mục | Bỏ vào | Dùng cho |
 |---|---|---|
-| `input/project/` | BCNCKT (nên là PDF để có số trang), bảng kê khối lượng `bang_ke.xlsx` (không bắt buộc), HSMT khi có, file giá vốn `gia_von.xlsx` | Mọi bước |
+| `input/project/` | Tài liệu của **dự án mặc định** (AWOS-04): BCNCKT (nên là PDF để có số trang), bảng kê khối lượng `bang_ke.xlsx` (không bắt buộc), HSMT khi có, file giá vốn `gia_von.xlsx` | Mọi bước |
+| `input/du_an/<tên dự án>/` | Các tài liệu như trên của **dự án khác**. Nạp trên web thì hệ thống tự bỏ đúng chỗ | Mọi bước |
 | `input/company/` | Hồ sơ năng lực VTD, đối tác liên danh | B2 |
 | `input/manual/` | File tự tải từ trang cần đăng nhập (kết quả lựa chọn nhà thầu, thông báo mời thầu, hợp đồng) | B1 |
 | `input/equipment/` | Datasheet, manual thiết bị định chào | B1 |
@@ -92,6 +93,10 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 | `input/competitors/` | Tài liệu về đối thủ | B2 |
 | `input/legal/` | Luật, nghị định, thông tư đã tải | B2 |
 | `input/templates/` | **Một** file `.docx` tuyên bố đáp ứng của dự án tương tự | Tuyên bố đáp ứng |
+
+**Mỗi dự án dùng file riêng.** Đổi tên dự án ở thanh bên là đổi luôn bảng kê, giá vốn, BCNCKT, HSMT; thiếu file thì báo thiếu, không lấy tạm của dự án khác. Dự án mặc định khai ở `project.default` trong `config\settings.yaml`.
+
+**Chưa có datasheet hoặc tiêu chuẩn:** tab Thiết bị & tiêu chuẩn có nút tìm tài liệu công khai trên mạng rồi đọc vào kho (gọi Claude, tốn token). ICAO, ISO có bản quyền nên bạn tự nạp.
 
 **Chỉ có tên đối thủ, không có tài liệu:** vào tab Thiết bị & tiêu chuẩn, mục Đối thủ, gõ tên rồi bấm "Tìm trên mạng rồi phân tích". Hệ thống cũng tự dùng các nhà thầu đã trúng gói cũ (từ Agent 1).
 
@@ -139,7 +144,7 @@ kaiwos statement make                                         # Tuyên bố đá
 
 (Trong PowerShell, gõ `.\.venv\Scripts\kaiwos` thay cho `kaiwos` nếu chưa kích hoạt môi trường bằng `.\.venv\Scripts\Activate.ps1`.)
 
-Khi có HSMT chính thức:
+Khi có HSMT chính thức, làm trên web: nạp file ở tab Dữ liệu đầu vào, vào tab Thiết bị & tiêu chuẩn, mục Đối chiếu, chọn file, đánh dấu "Đây là HSMT", bấm **Trích yêu cầu**, rồi bấm **Xác nhận**. Hoặc bằng lệnh:
 
 ```powershell
 kaiwos match read input\project\HSMT.pdf --hsmt     # đọc HSMT
@@ -149,7 +154,14 @@ kaiwos plans run --fresh                            # lập lại phương án t
 
 HSMT tách nhiều file (ví dụ Chương III, Chương V) thì đọc và xác nhận **từng file**; hệ thống gộp lại. Đọc nhầm file vào dự án thì gỡ bằng `kaiwos match remove "tên file" --project <dự án>` hoặc nút **Gỡ file** trong mục Đối chiếu.
 
-Từ lúc xác nhận, mọi file bỏ nhãn "Phân tích sơ bộ theo BCNCKT". Khi đã có HSMT, **phương pháp chấm điểm phải khai đúng theo HSMT** (kèm trang) trong mục `plans.evaluation` của `config\settings.yaml`; chưa khai thì hệ thống không chấm và ghi "chưa chấm".
+Từ lúc xác nhận, mọi file bỏ nhãn "Phân tích sơ bộ theo BCNCKT". Khi đã có HSMT, **phương pháp chấm điểm phải khai đúng theo HSMT** (kèm trang) trong mục `plans.evaluation` của `config\settings.yaml`, riêng cho từng dự án; chưa khai thì hệ thống chỉ lập 4 phương án khảo sát, không chấm và không chọn baseline:
+
+```yaml
+plans:
+  evaluation:
+    AWOS-04: {method: gia_thap_nhat, page: 45}          # số trang trong HSMT
+    Dự án khác: {weights: {gia: 70, bang_chung: 30}, page: 12}
+```
 
 ## Đọc từng file kết quả
 
@@ -158,18 +170,22 @@ Kết quả của dự án nằm ở `output\<dự án>\`.
 | File | Đọc thế nào |
 |---|---|
 | `B1_du_lieu\Chi_tiet_gia.xlsx` | Từng mức giá với trạng thái "Dùng được / Tham khảo / Mâu thuẫn". Cột "Còn thiếu" nói cần hỏi gì thêm. Chỉ giá "Dùng được" mới vào phép tính |
-| `B1_du_lieu\Ma_tran_dap_ung_ky_thuat.xlsx` | Mỗi yêu cầu kỹ thuật so với từng model: Đạt, Không đạt, Có điều kiện, Chưa rõ. "Đạt" luôn kèm trang datasheet. Sheet `Con_chua_ro` là việc cần làm tiếp |
+| `B1_du_lieu\Ma_tran_dap_ung_ky_thuat.xlsx` | Mỗi yêu cầu kỹ thuật so với từng model: Đạt, Không đạt, Có điều kiện, Chưa rõ. "Đạt" luôn kèm trang datasheet hoặc tên người duyệt. Sheet `Con_chua_ro` là việc cần làm tiếp |
 | `B1_du_lieu\Kho_thiet_bi.xlsx`, `Kho_tieu_chuan.xlsx` | Thông số đã đọc từ datasheet và tiêu chuẩn, kèm file và số trang |
 | `B2_chien_luoc\Chien_luoc_canh_tranh.docx` | Các đòn cạnh tranh theo nhóm, mỗi đòn có căn cứ, lợi ích, rủi ro, bằng chứng cần nộp. Đòn không có căn cứ ghi "Không dùng được" |
 | `Phuong_an_ho_so\So_sanh_10_phuong_an.xlsx` | Điểm từng phương án, nhật ký so từng cặp, độ nhạy khi đổi trọng số, xếp hạng chỉ theo giá |
 | `Phuong_an_ho_so\Ho_so_10_phuong_an.docx` | Trang đầu là phương án nên chọn và lý do; sau đó mỗi phương án đủ cấu hình, giá, cách cạnh tranh, cách viết hồ sơ |
 | `B3_gia\Gia_cho_Sales.xlsx` | **Nội bộ.** Giá vốn, giá chào, giá sàn thương lượng, mục nào cắt được |
 | `B3_gia\Yeu_cau_bao_gia_NSX_..._NHAP.docx` | Bản nháp gửi nhà sản xuất, mỗi hãng một file; không có giá vốn, lợi nhuận hay hãng khác. Bạn đọc lại rồi tự gửi |
-| `B3_gia\Bao_cao_phuong_an_gia.docx` | Phương án rẻ nhất mà vẫn hợp lệ, chênh bao nhiêu so với baseline, báo giá nào cần xin trước |
+| `B3_gia\Bao_cao_phuong_an_gia.docx` | **Nội bộ, có giá vốn.** Phương án rẻ nhất mà vẫn hợp lệ; chênh lệch từng hạng mục so với baseline; mọi model đã xét và vì sao không chọn; lợi nhuận; xếp hạng giá; báo giá cần xin trước |
 | `Tuyen_bo_dap_ung\Tuyen_bo_dap_ung_<dự án>_vNN.docx` | Mỗi lần chạy ra số phiên bản mới, không ghi đè. `_NHAP` trong tên là còn thiếu. Chỗ tô vàng **[CẦN BỔ SUNG: …]** là việc bạn phải điền |
 | `Tuyen_bo_dap_ung\..._truy_vet.xlsx` | Từng dòng: yêu cầu nguyên văn, model, trang datasheet, kết quả đối chiếu; sheet riêng cho dòng không đáp ứng |
 
 Mỗi file đều mở đầu bằng phần kết luận ngắn. Trước khi dùng, hãy xem sheet hoặc mục "Còn chưa rõ".
+
+**Phần người phải quyết.** Chương trình không tự kết luận yêu cầu định tính ("hàng mới 100%") hay khác điều kiện đo. Vào mục Đối chiếu, mở **Duyệt dòng chương trình không tự kết luận được**, chọn dòng, ghi căn cứ và tên. Căn cứ chỉ lưu nội bộ; chỉ hai ô "ghi vào Tuyên bố đáp ứng" mới vào hồ sơ. Dòng "Không đạt" không duyệt được, và HSMT đổi nội dung thì phải duyệt lại.
+
+**Giá còn thiếu thông tin.** Tab Dữ liệu giá, mục **Bổ sung thông tin còn thiếu**: điền phần trống (hãng, phạm vi, VAT…) kèm căn cứ. Giá lấy từ bản scan bị lệch chữ thì phải đánh dấu đã đối chiếu số với bản gốc mới được dùng để tính.
 
 **Không có bảng kê khối lượng.** Vẫn chạy được: mỗi loại thiết bị trong yêu cầu tính 1 bộ, nên tổng giá chỉ để so các phương án với nhau, không dùng làm giá chào. Tuyên bố đáp ứng không cần số lượng. Agent 3 (B3) vẫn cần bảng kê.
 
@@ -196,6 +212,7 @@ Mỗi file đều mở đầu bằng phần kết luận ngắn. Trước khi d�
 | Lệnh báo thiếu HSMT, phương án được duyệt hoặc file mẫu | Làm đúng việc được nêu rồi chạy lại; mỗi thứ thiếu được liệt kê riêng |
 | "Chưa chắc cột của mẫu" khi lập Tuyên bố đáp ứng | Xem danh sách cột lệnh in ra, xác nhận bằng `--cot "1=stt,2=yeu_cau,3=chao,4=model,5=ket_qua"` |
 | Ma trận toàn "Chưa rõ" | Kho thiết bị chưa có datasheet: nạp bằng `kaiwos equipment ingest` |
+| Ít hơn 10 phương án | Mỗi phương án phải khác thiết bị thật; kho ít model thì ít phương án. Nạp thêm datasheet |
 | Mọi phương án đều "tạm tính" | Thiếu giá hoặc yêu cầu còn chưa rõ: xem mục "Còn chưa rõ" của bước Phương án hồ sơ |
 | Trang web báo cần đăng nhập, captcha, lỗi 403 | KAIwos không vượt qua. Tự tải file về, bỏ vào `input\manual\` |
 | Trình duyệt hỏi nơi lưu hàng loạt file | Chỉ tải khi bấm nút; nếu trình quản lý tải (IDM) vẫn hỏi, tắt chức năng bắt tải trên trang này |
