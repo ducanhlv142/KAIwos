@@ -255,6 +255,74 @@ def _rfq(folder: Path, snap, plan) -> list[Path]:
     return files
 
 
+def _item_table(snap: dict, base: dict, cheap: dict) -> list[tuple]:
+    """Từng hạng mục: baseline chọn gì, phương án rẻ nhất chọn gì, chênh bao nhiêu."""
+    rows, sums = [], [0.0, 0.0]
+    for a, b in zip(_config_rows(snap, base), _config_rows(snap, cheap)):
+        both = [None if x["price"] is None else x["price"] * x["qty"] for x in (a, b)]
+        sums = [s + (v or 0) for s, v in zip(sums, both)]
+        name = lambda x: " ".join(filter(None, (x["vendor"], x["model"]))) or "–"
+        rows.append([a["item"][:80], f"{a['qty']:g} {a['unit']}", name(a), _money(both[0]), name(b), _money(both[1]),
+                     _money(both[0] - both[1]) if None not in both else "chưa có"])
+    rows.append(["Tổng cộng", "", "", _money(sums[0]), "", _money(sums[1]), _money(sums[0] - sums[1])])
+    return [("table", ["Hạng mục", "Số lượng", f"{base['code']} (baseline)", "Thành tiền", f"{cheap['code']} (rẻ nhất)",
+                       "Thành tiền", "Chênh lệch"], rows)]
+
+
+def _verdict(c: dict, now: dict | None) -> str:
+    if now and c["id"] == now["id"]:
+        return "Đang chọn" + (f"; còn {c['unclear']} yêu cầu chưa rõ" if c["unclear"] else "")
+    if c["fail"]:
+        return f"Loại: {c['fail']} yêu cầu không đạt, rẻ cũng không dùng"
+    if c["price"] is None:
+        return "Chưa có giá: cần xin báo giá mới so được"
+    out = "Dùng được" if not c["unclear"] else f"Còn {c['unclear']} yêu cầu chưa rõ, phải hỏi hãng trước"
+    if now and now["price"] is not None:
+        gap = c["price"] - now["price"]
+        out += "; bằng giá" if not gap else f"; {'đắt' if gap > 0 else 'rẻ'} hơn {_money(abs(gap))} mỗi đơn vị"
+    return out
+
+
+def _option_table(snap: dict, base: dict) -> list[tuple]:
+    """Mọi model đã xét của từng loại thiết bị, kể cả model rẻ nhưng bị loại, để biết vì sao không chọn."""
+    cands, rows = _cands(snap), []
+    for dtype in sorted({ln["device_type"] for ln in snap["lines"] if ln["device_type"] in EQUIPMENT}):
+        now = next((cands[v] for ln in snap["lines"] if ln["device_type"] == dtype
+                    and (v := base["config"].get(ln["key"])) in cands), None)
+        found = sorted(snap["candidates"].get(dtype, []), key=lambda c: (c["price"] is None, c["price"] or 0, c["id"]))
+        for c in found:
+            total = c["passed"] + c["unclear"] + c["fail"]
+            rows.append([dtype, c["id"], _money(c["price"]), c["price_src"] or "–", f"{c['passed']}/{total}", _verdict(c, now)])
+        if not found:
+            rows.append([dtype, "(kho chưa có model nào)", "chưa có", "–", "–", "Cần nạp datasheet"])
+    return [("table", ["Loại thiết bị", "Model", "Đơn giá", "Nguồn giá", "Đạt yêu cầu", "Nhận xét"], rows)] if rows else []
+
+
+def _profit_table(snap: dict, plan: dict) -> list[tuple]:
+    if snap.get("vtd"):
+        return [("p", "Tính theo bảng tính lãi của công ty: xem sheet P&L trong Gia_cho_Sales.xlsx.")]
+    rows, total, missing = [], [0.0, 0.0, 0.0], 0
+    for x in _config_rows(snap, plan):
+        if x["cost"] is None or x["price"] is None:
+            missing += 1
+            rows.append([x["item"][:80], "chưa có", _money(None if x["price"] is None else x["price"] * x["qty"]), "chưa tính", "chưa tính"])
+            continue
+        cost, sell, floor = (v * x["qty"] for v in (x["cost"], x["price"], x["cost"] / (1 - snap["min_margin"])))
+        total = [a + b for a, b in zip(total, (cost, sell, floor))]
+        rows.append([x["item"][:80], _money(cost), _money(sell), _money(floor), _money(sell - cost)])
+    rows.append(["Tổng các mục có giá vốn", *(_money(v) for v in total), _money(total[1] - total[0])])
+    note = [("p", f"{missing} hạng mục chưa có giá vốn nên chưa nằm trong tổng: đây chưa phải lợi nhuận của cả gói.")] if missing else []
+    return [("table", ["Hạng mục", "Giá vốn", "Giá chào", "Giá sàn thương lượng", "Lợi nhuận gộp"], rows), *note]
+
+
+def _rank_table(plans: list[dict], res: dict) -> list[tuple]:
+    names = {p["code"]: p["name"] for p in plans}
+    rows = [[i, r["code"], names[r["code"]], _money(r["total"]), "chưa chấm" if r["scores"]["total"] is None else
+             r["scores"]["total"], _TIER[r["tier"]]] for i, r in enumerate(res["price_rank"], 1)]
+    return [("table", ["Hạng", "Mã", "Phương án", "Tổng giá", "Điểm", "Loại"], rows)] if rows else \
+        [("p", "Chưa có phương án nào đủ giá để xếp hạng.")]
+
+
 def _price_report(path: Path, project: str, snap, plans, res) -> Path:
     base = next((p for p in plans if p["code"] == res["best"]), None)
     cheap = res["price_rank"][0] if res["price_rank"] else None
@@ -270,7 +338,17 @@ def _price_report(path: Path, project: str, snap, plans, res) -> Path:
                      f"điểm tổng {cheap['scores']['total']} so với {by[base['code']]['scores']['total']}.")
     else:
         lines.append("Chưa xác định được tổ hợp rẻ nhất hợp lệ vì thiếu giá")
-    blocks += [("ul", lines), ("h", 1, "Báo giá cần xin trước")]
+    blocks.append(("ul", lines))
+    shown = base or cheap and next(p for p in plans if p["code"] == cheap["code"]) or (plans[0] if plans else None)
+    if cheap and base and cheap["code"] != base["code"]:
+        blocks += [("h", 1, "So từng hạng mục: baseline và phương án rẻ nhất"),
+                   *_item_table(snap, base, next(p for p in plans if p["code"] == cheap["code"]))]
+    elif cheap and base:
+        blocks += [("h", 1, "So từng hạng mục"), ("p", "Baseline cũng là phương án rẻ nhất, không có chênh lệch.")]
+    if shown:
+        blocks += [("h", 1, "Các lựa chọn cho từng loại thiết bị"), *_option_table(snap, shown),
+                   ("h", 1, f"Giá vốn và lợi nhuận của {shown['code']} (nội bộ)"), *_profit_table(snap, shown)]
+    blocks += [("h", 1, "Xếp hạng các phương án theo giá"), *_rank_table(plans, res), ("h", 1, "Báo giá cần xin trước")]
     items = {ln["key"]: ln for ln in snap["lines"]}
     need = sorted((items[k] for k in res["quotes_needed"]), key=lambda x: (x["device_type"] not in EQUIPMENT, -x["qty"]))
     blocks.append(("table", ["Hạng mục", "Đơn vị", "Số lượng", "Loại"],

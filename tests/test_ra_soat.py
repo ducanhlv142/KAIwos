@@ -349,3 +349,34 @@ def test_writing_prompt_carries_rivals_evidence_and_what_changed(tmp_path):
     d = docx.Document(str(next(f for f in out["files"] if f.name.startswith("Ho_so"))))
     cells = " ".join(c.text for tb in d.tables for r in tb.rows for c in r.cells)
     assert "nêu số trạm đã làm" in cells
+
+
+# ---------- báo cáo giá chi tiết ----------
+def test_price_report_explains_every_item_and_every_alternative(tmp_path):
+    import docx
+
+    snap = _big()
+    snap["candidates"]["khí áp"].append({**snap["candidates"]["khí áp"][0], "id": "D khí áp", "vendor": "D", "price": 50.0,
+                                         "cost": 40.0, "fail": 2})
+    plans, why = engine.build_plans(snap, 10)
+    res = engine.evaluate(snap, plans)
+    report.write_all(tmp_path, "P", snap, plans, res, why, {})
+    d = docx.Document(str(tmp_path / "B3_gia" / "Bao_cao_phuong_an_gia.docx"))
+    tables = {t.rows[0].cells[0].text + "/" + str(len(t.columns)): [[c.text for c in r.cells] for r in t.rows] for t in d.tables}
+    items = next(v for k, v in tables.items() if k.startswith("Hạng mục/") and "Chênh lệch" in v[0])
+    assert len(items) == 1 + 3 + 1 and items[-1][0] == "Tổng cộng"
+    money = lambda s: float(s.replace(".", "").replace("₫", "").replace(" ", ""))
+    assert sum(money(r[-1]) for r in items[1:-1]) == money(items[-1][-1])        # cộng các dòng ra đúng chênh lệch tổng
+    options = next(v for v in tables.values() if v[0][0] == "Loại thiết bị")
+    rejected = next(r for r in options if r[1] == "D khí áp")
+    assert "2 yêu cầu không đạt" in rejected[-1] and sum("Đang chọn" in r[-1] for r in options) == 3
+    text = "\n".join(p.text for p in d.paragraphs)
+    assert "None" not in text and "Giá vốn và lợi nhuận" in text
+
+
+def test_price_report_without_any_price_still_opens(tmp_path):
+    snap = _snap(line_price={})
+    for c in snap["candidates"]["cảm biến gió"]:
+        c.update(price=None, cost=None, price_src="")
+    plans, why = engine.build_plans(snap, 10)
+    report.write_all(tmp_path, "P", snap, plans, engine.evaluate(snap, plans), why, {})
