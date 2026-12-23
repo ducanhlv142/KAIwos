@@ -13,7 +13,7 @@ from kaiwos.plans import vtd
 from kaiwos.plans.engine import ADVANTAGE_ANCHORS, EQUIPMENT, NAMES, RISK_ANCHORS, WEIGHTS, sources, unit_prices
 from kaiwos.writers import Col, Meta, SheetSpec, write_docx, write_xlsx
 
-_VERSION = "phuong_an v1"
+_VERSION = "phuong_an v2"
 _NOT_CHOSEN = {True: "", False: " (chưa phải phương án được chọn, chỉ để xem số)"}
 _TIER = {2: "Hợp lệ", 1: "Tạm tính", 0: "Không hợp lệ"}
 
@@ -51,6 +51,13 @@ def _tactic_lines(snap: dict, plan: dict) -> list[str]:
             for i in plan["tactics"]] or ["Chưa có đòn nào có căn cứ cho phương án này"]
 
 
+def _rival_table(narrative: dict) -> list[tuple]:
+    rows = [[str(x.get(k) or "chưa rõ") for k in ("competitor", "their_strength", "their_weakness", "our_answer")]
+            for x in narrative.get("rivals") or [] if isinstance(x, dict) and x.get("competitor")]
+    return [("p", "Theo từng đối thủ (nội bộ, không đưa vào hồ sơ nộp; do AI viết, cần rà soát):"),
+            ("table", ["Đối thủ", "Họ mạnh ở", "Họ yếu ở", "Hồ sơ của ta làm nổi"], rows)] if rows else []
+
+
 def _writing(snap: dict, plan: dict, narrative: dict) -> list[str]:
     n = narrative.get(plan["code"], {})
     proofs = sum(bool(r["proof"]) for r in _config_rows(snap, plan))
@@ -86,7 +93,7 @@ def _summary(snap: dict, plans: list[dict], res: dict, why_fewer: str) -> list[t
             "Chưa chọn được: chưa đủ dữ liệu để chấm điểm" if unscored else "Không phương án nào hợp lệ")
     out = [("Căn cứ", snap["banner"]), (label, f"{best['code']} – {best['name']}" if best else none),
            ("Điểm / giá", f"{r['scores']['total']} điểm; {_money(r['total'])}" if r else "chưa có"),
-           ("Số phương án", f"{len(plans)} (khảo sát {res['k']}, so thêm {len(res['log'])})"),
+           ("Số phương án", f"{len(plans)} (khảo sát {res['k']}, phát triển từ baseline {len(res['log'])})"),
            ("Đổi trọng số ±10", _shift_text(res, changed)),
            ("Báo giá cần xin trước", f"{len(res['quotes_needed'])} hạng mục"),
            ("Độ tin cậy", "Thấp: còn thiếu dữ liệu" if res["provisional"] else "Trung bình: cần người rà soát")]
@@ -97,14 +104,15 @@ def _summary(snap: dict, plans: list[dict], res: dict, why_fewer: str) -> list[t
 
 def _comparison(path: Path, project: str, snap, plans, res, why_fewer) -> Path:
     by = {r["code"]: r for r in res["results"]}
-    rows = [{**p, **{k: by[p["code"]]["scores"][k] if by[p["code"]]["scores"][k] is not None else "chưa chấm"
+    rows = [{**p, "parent": p.get("parent") or "", "change": p.get("change") or "", **{k: by[p["code"]]["scores"][k] if by[p["code"]]["scores"][k] is not None else "chưa chấm"
                      for k in WEIGHTS}, "total_score": by[p["code"]]["scores"]["total"], "money": by[p["code"]]["total"],
              "tier": _TIER[by[p["code"]]["tier"]], "why": "; ".join(by[p["code"]]["reasons"]),
              "tactics_n": len(p["tactics"])} for p in plans]
     sheets = [
         SheetSpec("Tom_tat", [Col("Mục", "k", width=34), Col("Kết quả", "v", width=100)],
                   [{"k": k, "v": v} for k, v in _summary(snap, plans, res, why_fewer)], title=snap["banner"]),
-        SheetSpec("Diem", [Col("Mã", "code", width=7), Col("Phương án", "name", width=36), Col("Loại", "tier", width=13),
+        SheetSpec("Diem", [Col("Mã", "code", width=7), Col("Phương án", "name", width=32), Col("Phát triển từ", "parent", width=12),
+                           Col("Thay đổi", "change", width=46), Col("Loại", "tier", width=13),
                            *[Col(f"{NAMES[k]} ({res['weights'][k]:g})", k, width=18) for k in WEIGHTS],
                            Col("Điểm tổng", "total_score", "num", 11), Col("Giá các mục đã có (₫)", "money", "vnd", 20),
                            Col("Số đòn", "tactics_n", "int", 8), Col("Tư cách", "participation", width=12),
@@ -136,6 +144,7 @@ def _dossier(path: Path, project: str, snap, plans, res, why_fewer, narrative) -
         priced = [x for x in rows if x["price"] is not None]
         blocks += [("pagebreak",), ("h", 1, f"{p['code']} – {p['name']}"),
                    ("p", f"{_TIER[r['tier']]}. {_why(res, p['code'])}"),
+                   *([("p", (f"Phát triển từ {p['parent']}. " if p.get("parent") else "") + p["change"])] if p.get("change") else []),
                    ("h", 2, "1. Cấu hình thiết bị"),
                    ("table", ["Hạng mục", "SL", "Hãng", "Model", "Bằng chứng"],
                     [[x["item"][:90], f"{x['qty']:g}", x["vendor"], x["model"], x["proof"]] for x in rows]),
@@ -143,7 +152,7 @@ def _dossier(path: Path, project: str, snap, plans, res, why_fewer, narrative) -
                    ("p", f"Tổng các hạng mục đã có giá: {_money(sum(x['price'] * x['qty'] for x in priced))} "
                          f"({len(priced)}/{len(rows)} hạng mục). "
                          + ("" if len(priced) == len(rows) else "Chưa phải giá chào đầy đủ.")),
-                   ("h", 2, "3. Cách cạnh tranh"), ("ul", _tactic_lines(snap, p)),
+                   ("h", 2, "3. Cách cạnh tranh"), ("ul", _tactic_lines(snap, p)), *_rival_table(n),
                    ("h", 2, "4. Cách viết hồ sơ"), ("ul", _writing(snap, p, narrative)),
                    ("h", 2, "Ưu và nhược điểm"),
                    ("ul", [f"Ưu: {n.get('pros') or 'chưa đánh giá'}",

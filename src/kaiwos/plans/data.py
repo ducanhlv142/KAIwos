@@ -1,6 +1,7 @@
 """Gom dữ liệu cho phương án thành một "ảnh chụp" cố định: bảng kê, model, kết quả đối chiếu, giá, đòn."""
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -113,6 +114,25 @@ def _exceeds(requirement: dict, params: list[dict]) -> bool:
     return False
 
 
+def _tactics(db: Database, project: str) -> list[dict]:
+    """Đòn cạnh tranh kèm nội dung sự kiện làm căn cứ (mã F chỉ có nghĩa trong lần phân tích đó)."""
+    known = analysis.notes(db, project)["facts"]
+    return [{**t, "basis_text": [known[b][:300] for b in t["basis"] if b in known]} for t in analysis.tactics(db, project)]
+
+
+def _rivals(db: Database, project: str) -> list[dict]:
+    """Đối thủ của dự án: sự kiện, và điểm mạnh yếu nếu đã lập Hồ sơ đối thủ."""
+    saved = {r["competitor"]: r for r in db.conn.execute("SELECT * FROM competitor_profiles")}
+    out: dict[str, dict] = {}
+    for f in facts.all_facts(db, project):
+        one = out.setdefault(f["competitor"], {"name": f["competitor"], "facts": [], "strengths": [], "weaknesses": []})
+        one["facts"].append(f["content"] + ("" if f["verified"] else " (chưa kiểm chứng)"))
+    for name, one in out.items():
+        for k in ("strengths", "weaknesses"):
+            one[k] = [e["text"] for e in json.loads(saved[name][k])] if name in saved else []
+    return sorted(out.values(), key=lambda x: (-len(x["facts"]), x["name"]))
+
+
 def evaluation_of(cfg: dict, project: str) -> dict | None:
     """Phương pháp đánh giá theo HSMT của ĐÚNG dự án. Khai kiểu cũ (không ghi tên dự án) chỉ tính cho dự án mặc định."""
     declared = (cfg.get("plans") or {}).get("evaluation") or {}
@@ -201,12 +221,13 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
         warnings.append("Kho thiết bị chưa có model nào khớp loại thiết bị của bảng kê.")
     if not costs and not company:
         warnings.append(f"Chưa có giá vốn ({Path(cost_path).name}): không tính được giá bán và lợi nhuận.")
-    if not analysis.tactics(db, project):
+    tactics = _tactics(db, project)
+    if not tactics:
         warnings.append("Chưa phân tích đối thủ (tab Thiết bị & tiêu chuẩn, mục Đối thủ).")
     mode = doc["role"] if doc else "BCNCKT"
     return {"lines": line_list, "reqs": {t: [r["code"] for r in rs] for t, rs in by_type.items()},
             "req_text": {r["code"]: r["requirement"] for r in reqs}, "candidates": candidates,
-            "line_price": line_price, "tactics": analysis.tactics(db, project), "mode": mode,
+            "line_price": line_price, "tactics": tactics, "rivals": _rivals(db, project), "mode": mode,
             "banner": match_report.banner(doc) if doc else match_report.DRAFT, "warnings": warnings,
             "margin": margin, "min_margin": min_margin, "weights": {**WEIGHTS, **(plans_cfg.get("weights") or {})},
             "evaluation": evaluation_of(cfg, project) if mode == "HSMT" else None, "vtd": company}

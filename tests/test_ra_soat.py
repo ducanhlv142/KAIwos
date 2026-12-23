@@ -279,3 +279,73 @@ def test_web_has_search_buttons_for_both_stores(kind, label):
     at = _app()
     next(b for b in at.button_group if b.key == "kho_kind").set_value(kind).run()
     assert not at.exception and label in [b.label for b in at.button]
+
+
+# ---------- phương án sau phát triển từ baseline ----------
+def _big(**kw):
+    """3 loại thiết bị x 3 model; tổ hợp tốt nhất không trùng hướng khảo sát nào."""
+    types = ("cảm biến gió", "khí áp", "lượng mưa")
+    lines = [{"key": t, "item": t, "unit": "bộ", "qty": 1.0, "device_type": t} for t in types]
+    grid = {"cảm biến gió": [(100, 0), (108, 5), (300, 6)], "khí áp": [(100, 0), (105, 4), (300, 6)],
+            "lượng mưa": [(100, 0), (110, 4), (300, 6)]}
+    cand = lambda t, i, price, exceed: {
+        "id": f"{'ABC'[i]} {t}", "vendor": "ABC"[i], "model": t, "fail": 0, "unclear": 0, "passed": 1,
+        "evidence": [f"YC-{t}"], "exceed": exceed, "beats": 0, "price": float(price), "cost": price * 0.8,
+        "price_src": "giá vốn", "unclear_reqs": []}
+    return _snap(lines=lines, reqs={t: [f"YC-{t}"] for t in types}, line_price={},
+                 candidates={t: [cand(t, i, *x) for i, x in enumerate(v)] for t, v in grid.items()}, **kw)
+
+
+def test_ten_plans_have_ten_configurations_and_later_ones_grow_from_the_baseline():
+    snap = _big()
+    plans, why = engine.build_plans(snap, 10)
+    assert len(plans) == 10 and not why
+    assert len({tuple(sorted(p["config"].items())) for p in plans}) == 10
+    assert [p["direction"] for p in plans] == ["khảo sát"] * 4 + ["cải tiến"] * 6
+    res = engine.evaluate(snap, plans)
+    assert res["k"] == 4 and [x["before"] for x in res["log"]] == [p["parent"] for p in plans[4:]]
+    assert any(x["replaced"] for x in res["log"])                    # phương án sau thật sự có thể thắng
+    score = {r["code"]: r["scores"]["total"] for r in res["results"]}
+    assert score[res["best"]] == max(score.values())
+    assert all(p["change"] for p in plans[4:])
+
+
+def test_only_one_direction_may_call_itself_the_best():
+    plans, _ = engine.build_plans(_snap(), 10)                       # kho chỉ có 2 model dùng được
+    assert [p["name"] for p in plans] == ["Kỹ thuật cao nhất", "Chi phí thấp nhất"]
+    snap = _snap()
+    snap["candidates"]["cảm biến gió"][1].update(exceed=0, price=100.0, id="AAA")     # một model nhất cả hai mặt
+    plans, _ = engine.build_plans(snap, 10)
+    assert plans[1]["name"] == "Chi phí thấp – lựa chọn kế tiếp" and "PA01" in plans[1]["change"]
+
+
+def test_without_a_score_there_is_nothing_to_grow_from():
+    plans, why = engine.build_plans(_big(mode="HSMT"), 10)
+    assert len(plans) == 4 and "phương pháp đánh giá" in why
+
+
+def test_joint_venture_is_still_offered():
+    t = {"grp": "Liên danh, thầu phụ", "title": "x", "competitor": "c", "usable": 1}
+    plans, _ = engine.build_plans(_big(tactics=[t]), 10)
+    assert len(plans) == 10 and plans[-1]["participation"] == "Liên danh" and plans[-1]["tactics"] == [0]
+
+
+def test_writing_prompt_carries_rivals_evidence_and_what_changed(tmp_path):
+    import docx
+
+    from kaiwos.llm import FakeClient
+
+    t = {"grp": "Làm nổi điểm mạnh", "title": "Nêu dải đo", "competitor": "Công ty A", "usable": 1, "benefit": "lợi ích X",
+         "risk": "", "evidence_needed": "chứng nhận Y", "actions": "", "basis_text": ["trúng gói Z"]}
+    rivals = [{"name": "Công ty A", "facts": ["Trúng gói Z"], "strengths": ["đội bảo hành lớn"], "weaknesses": ["ít trạm"]}]
+    reply = ('{"focus": "f", "outline": "o", "pros": "p", "cons": "c", "rivals": [{"competitor": "Công ty A", '
+             '"their_strength": "đội lớn", "their_weakness": "ít trạm", "our_answer": "nêu số trạm đã làm"}]}')
+    with Database(":memory:") as db:
+        llm = FakeClient([reply] * 10)
+        out = run.run(db, llm, "P", _big(tactics=[t], rivals=rivals), tmp_path)
+    for text in ("chứng nhận Y", "trúng gói Z", "đội bảo hành lớn", "ít trạm"):
+        assert text in llm.calls[0]
+    assert "Phát triển từ" in llm.calls[-1]
+    d = docx.Document(str(next(f for f in out["files"] if f.name.startswith("Ho_so"))))
+    cells = " ".join(c.text for tb in d.tables for r in tb.rows for c in r.cells)
+    assert "nêu số trạm đã làm" in cells
