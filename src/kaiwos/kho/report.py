@@ -80,7 +80,7 @@ def equipment_book(out_dir: Path, db: Database, project: str) -> Path:
 
 
 def standard_book(out_dir: Path, db: Database, project: str, registry: Registry | None = None) -> Path:
-    registry = registry or Registry(standards.REGISTRY_PATH)
+    registry = registry or standards.open_registry()
     files = docs.documents(db, "tieu_chuan")
     rows = standards.clauses(db)
     books, have, unclear = [], set(), []

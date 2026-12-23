@@ -131,12 +131,13 @@ Chưa làm: nạp datasheet và đọc yêu cầu vẫn chỉ có ở dòng lệ
 - 10 phương án chỉ khác lời văn. Nay mỗi phương án khác thiết bị; phương án sau phát triển từ baseline.
 
 Đã thêm:
-- Schema v10: `match_reviews`, `unit_prices.edited_by`. Người duyệt dòng "Chưa rõ", nhập phần giá còn thiếu trên web.
+- Schema v10, v11: `match_reviews`, `unit_prices.edited_by`. Người duyệt dòng "Chưa rõ", nhập phần giá còn thiếu trên web.
 - Nút tìm datasheet, tiêu chuẩn trên web; xác nhận hiệu lực cho tiêu chuẩn ngoài danh mục khi đã có file.
 - Báo cáo giá theo từng hạng mục, từng model. Phần viết hồ sơ nhận bằng chứng, sự kiện và điểm mạnh yếu của đối thủ.
 
 Tự quyết: một hướng khảo sát ra trùng thiết bị thì lấy lựa chọn kế tiếp; dòng "Không đạt" không cho duyệt tay;
-phương án liên danh giữ thiết bị của baseline và luôn nằm cuối.
+phương án liên danh giữ thiết bị của baseline và luôn nằm cuối; yêu cầu đổi câu chữ thì kết quả duyệt cũ không tự áp
+lại, chỉ báo để duyệt lại; xác nhận tiêu chuẩn lưu ở `output/_he_thong/xac_nhan_tieu_chuan.yaml`, không ghi vào `config/`.
 Mới thử bằng dữ liệu giả lập: chưa gọi Claude thật, chưa chạy trên CSDL thật, chưa có datasheet, HSMT, mẫu tuyên bố thật.
 Chưa làm: danh mục tiêu chuẩn chưa có văn bản Việt Nam (cần người dùng nạp); điều khoản tiêu chuẩn chưa được nối vào
 ma trận; tương thích giữa các thiết bị; gộp Agent 3 với bước phương án.

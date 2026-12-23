@@ -389,3 +389,104 @@ def test_human_review_is_not_reported_as_a_datasheet_page():
     proof = {r["key"]: r["proof"] for r in report._config_rows(snap, plan)}
     assert proof["cảm biến gió"] == "1/1 yêu cầu có trang datasheet"
     assert proof["khí áp"] == "0/1 yêu cầu có trang datasheet, 1 do người duyệt"
+
+
+# ---------- tự soi lại lần hai ----------
+def test_review_that_no_longer_matches_is_reported_not_lost_silently(tmp_path):
+    import json
+
+    from kaiwos.llm import FakeClient
+    from kaiwos.match import requirements as rq
+    from kaiwos.match import reviews
+
+    with Database(":memory:") as db:
+        _kho(db, [("cảm biến gió", "W1", "accuracy", "0.3", "m/s", None)])
+        _doc(db, tmp_path, NEW)
+        reviews.save(db, "P", rq.active(db, "P")[1][0], "Acme W1", "DAT", basis="thư hãng", reviewer="Đức")
+        assert reviews.orphans(db, "P", rq.active(db, "P")[1]) == []
+        again = {"requirements": [{**NEW, "requirement": "Phải mới 100%"}]}          # Claude viết gọn khác lần trước
+        rq.read(db, FakeClient([json.dumps(again)]), "P", tmp_path / "bc.txt", again=True)
+        assert _results(db) == ["CHUA_RO"]                       # không tự áp lại: có thể là yêu cầu khác
+        old = reviews.orphans(db, "P", rq.active(db, "P")[1])
+        assert [(o["model"], o["basis"], o["requirement"]) for o in old] == [("Acme W1", "thư hãng", NEW["requirement"])]
+
+
+def test_confirming_a_standard_never_touches_the_file_under_git(tmp_path):
+    from datetime import date
+
+    from kaiwos.legal import Registry
+
+    shared, local = tmp_path / "chung.yaml", tmp_path / "rieng" / "xac_nhan.yaml"
+    Registry(shared).save()
+    shared.write_text("# ghi chú\ndocuments:\n- {doc_no: A1, status: chua_xac_minh}\n- {doc_no: B2, status: chua_xac_minh}\n",
+                      encoding="utf-8")
+    before = shared.read_bytes()
+    Registry(shared, local=local).mark_verified("A1", "con_hieu_luc", date.today())
+    assert shared.read_bytes() == before and "B2" not in local.read_text(encoding="utf-8")
+    again = Registry(shared, local=local)
+    assert again.check("A1").citable and not again.check("B2").citable
+
+
+def _open():
+    from kaiwos.config import get_paths
+    from kaiwos.storage import open_database
+
+    return open_database(get_paths())
+
+
+def _section(at, kind):
+    next(b for b in at.button_group if b.key == "kho_kind").set_value(kind).run()
+
+
+def test_web_can_undo_a_review_and_shows_reviews_that_no_longer_match(tmp_path):
+    from kaiwos.match import requirements as rq
+    from kaiwos.match import reviews
+
+    db = _open()
+    _kho(db, [("cảm biến gió", "W1", "accuracy", "0.3", "m/s", None)])
+    _doc(db, tmp_path, NEW, SPEED)
+    req = rq.active(db, "P")[1][0]
+    reviews.save(db, "P", req, "Acme W1", "DAT", basis="b", reviewer="Đức")
+    reviews.save(db, "P", {**req, "quote": "câu cũ"}, "Acme W1", "DAT", basis="b", reviewer="Đức")
+    db.conn.commit()
+    at = _app()
+    _section(at, "Đối chiếu")
+    assert any("không còn khớp" in e.label for e in at.expander)
+    at.selectbox(key="rv_undo").select_index(0).run()
+    next(b for b in at.button if b.label == "Bỏ kết quả duyệt này").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert _results(db) == ["CHUA_RO", "DAT"]
+
+
+def test_web_confirms_a_standard_into_the_data_folder():
+    from kaiwos.config import get_paths
+    from kaiwos.kho import standards
+
+    before = standards.REGISTRY_PATH.read_bytes()
+    db = _open()
+    s = db.add_source(file_path="t.pdf", sha256="t")
+    db.conn.execute("INSERT INTO documents(kind,sha256,source_id,title,file_path,pages,meta,added_at) VALUES "
+                    "('tieu_chuan','t',?,'t.pdf','t.pdf',1,?,'x')", (s, '{"number": "TCCS 9"}'))
+    db.conn.commit()
+    at = _app()
+    _section(at, "Tiêu chuẩn")
+    at.text_input(key="std_source_url").set_value("cơ quan ban hành")
+    at.checkbox(key="std_sure").set_value(True)
+    next(b for b in at.button if b.label == "Xác nhận").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert standards.status_text(standards.open_registry(), "TCCS 9")[0]
+    assert standards.REGISTRY_PATH.read_bytes() == before
+    assert (get_paths().db.parent / "xac_nhan_tieu_chuan.yaml").exists()
+
+
+def test_model_rejected_by_a_person_is_never_chosen(tmp_path):
+    from kaiwos.match import requirements as rq
+    from kaiwos.match import reviews
+
+    with Database(":memory:") as db:
+        _kho(db, [("cảm biến gió", "W1", "accuracy", "0.3", "m/s", None)])
+        _doc(db, tmp_path, NEW)
+        reviews.save(db, "P", rq.active(db, "P")[1][0], "Acme W1", "KHONG_DAT", basis="b", reviewer="Đức")
+        snap = data.snapshot(db, "P", None, tmp_path / "khong.xlsx", {})
+        plans, _ = engine.build_plans(snap, 10)
+        assert all(v is None for p in plans for v in p["config"].values())

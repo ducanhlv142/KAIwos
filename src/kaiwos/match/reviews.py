@@ -39,10 +39,10 @@ def save(db: Database, project: str, req: dict, model: str, result: str, *, basi
     if not basis.strip() or not reviewer.strip():
         raise ValueError("Phải ghi căn cứ và tên người duyệt")
     with db._tx() as c:
-        c.execute("INSERT OR REPLACE INTO match_reviews(project,req_key,model,result,basis,offer,proof,reviewer,created_at) "
-                  "VALUES (?,?,?,?,?,?,?,?,?)",
+        c.execute("INSERT OR REPLACE INTO match_reviews(project,req_key,model,result,basis,offer,proof,reviewer,created_at,"
+                  "requirement) VALUES (?,?,?,?,?,?,?,?,?,?)",
                   (project, key(req), model, result, basis.strip(), offer.strip(), proof.strip(), reviewer.strip(),
-                   datetime.now().isoformat(timespec="seconds")))
+                   datetime.now().isoformat(timespec="seconds"), req["requirement"]))
 
 
 def remove(db: Database, project: str, req: dict, model: str) -> None:
@@ -53,6 +53,13 @@ def remove(db: Database, project: str, req: dict, model: str) -> None:
 def load(db: Database, project: str) -> dict[tuple[str, str], dict]:
     return {(r["req_key"], r["model"]): dict(r)
             for r in db.conn.execute("SELECT * FROM match_reviews WHERE project=?", (project,))}
+
+
+def orphans(db: Database, project: str, reqs: list[dict]) -> list[dict]:
+    """Kết quả duyệt không còn khớp yêu cầu nào (đọc lại tài liệu, HSMT thay BCNCKT). Không tự áp lại vì có thể đã là
+    yêu cầu khác; chỉ báo để người duyệt lại."""
+    now = {key(r) for r in reqs}
+    return [r for (k, _), r in load(db, project).items() if k not in now]
 
 
 def judge(req: dict, params: list[dict], model: str, reviews: dict) -> dict:

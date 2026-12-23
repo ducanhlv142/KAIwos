@@ -43,7 +43,7 @@ def _context(db: Database, project: str, company: str) -> tuple[str, dict[str, s
         warnings.append("Chưa có hồ sơ năng lực công ty (input/company/).")
     device_types = sorted({r["device_type"] for r in rows})
     text = ("NHÓM ĐÒN: " + "; ".join(GROUPS) + "\nNHÓM YÊU CẦU: " + "; ".join(device_types)
-            + "\nTIÊU CHUẨN ĐƯỢC VIỆN DẪN: " + "; ".join(d["doc_no"] for d in Registry(standards.REGISTRY_PATH).docs.values())
+            + "\nTIÊU CHUẨN ĐƯỢC VIỆN DẪN: " + "; ".join(d["doc_no"] for d in standards.open_registry().docs.values())
             + "\n\n=== SỰ KIỆN ===\n" + "\n".join(f"[{k}] {v}" for k, v in lines.items()))
     return text, lines, warnings
 
@@ -94,7 +94,7 @@ def run(db: Database, llm: LLMClient, project: str, *, company: str, system: str
                      "title": str(t["title"]), "basis": basis, "vendors": None,
                      **{k: str(t.get(k) or "") for k in ("benefit", "risk", "evidence_needed", "actions")},
                      "usable": int(bool(basis)), "flag": "" if basis else "Chưa có căn cứ – chưa đưa vào phương án"})
-    registry = Registry(standards.REGISTRY_PATH)
+    registry = standards.open_registry()
     rows += [_criterion(db, c, registry) for c in data.get("criteria") or [] if isinstance(c, dict) and c.get("title")]
     why = {u.get("group"): u.get("why") for u in data.get("unused_groups") or [] if isinstance(u, dict)}
     for g in GROUPS:

@@ -31,10 +31,16 @@ class Validity:
 
 
 class Registry:
-    def __init__(self, path: str | Path | None = None):
+    def __init__(self, path: str | Path | None = None, local: Path | None = None):
+        """local: file riêng trên máy, chứa phần người dùng xác nhận; có nó thì không bao giờ ghi vào danh mục chung."""
         self.path = Path(path) if path else ROOT / "config" / "legal_registry.yaml"
         data = yaml.safe_load(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
         self.docs = {norm_no(d["doc_no"]): d for d in (data or {}).get("documents", [])}
+        self.local, self._mine = local, set()
+        if local is not None and local.exists():
+            mine = (yaml.safe_load(local.read_text(encoding="utf-8")) or {}).get("documents", [])
+            self._mine = {norm_no(d["doc_no"]) for d in mine}
+            self.docs.update({norm_no(d["doc_no"]): d for d in mine})
 
     def get(self, doc_no: str) -> dict | None:
         return self.docs.get(norm_no(doc_no))
@@ -72,8 +78,11 @@ class Registry:
         d["status"], d["verified_on"] = status, on
         if source_url:
             d["source_url"] = source_url
+        self._mine.add(norm_no(doc_no))
         self.save()
 
     def save(self) -> None:
-        self.path.write_text(yaml.safe_dump({"documents": list(self.docs.values())}, allow_unicode=True,
-                                            sort_keys=False), encoding="utf-8")
+        target = self.local or self.path
+        docs = [d for k, d in self.docs.items() if self.local is None or k in self._mine]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(yaml.safe_dump({"documents": docs}, allow_unicode=True, sort_keys=False), encoding="utf-8")

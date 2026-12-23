@@ -157,11 +157,10 @@ def standards_confirm(number: str,
                       source: Optional[str] = typer.Option(None, help="Đường dẫn đã dùng để kiểm tra")) -> None:
     """Ghi nhận NGƯỜI có thẩm quyền đã kiểm tra phiên bản và hiệu lực (ngày hôm nay)."""
     from kaiwos.kho import standards
-    from kaiwos.legal import Registry
 
     db, _, _ = _open(False, "")
     try:
-        message = standards.confirm(db, Registry(standards.REGISTRY_PATH), number, status, source)
+        message = standards.confirm(db, standards.open_registry(), number, status, source)
     except ValueError as e:
         typer.echo(str(e))
         raise typer.Exit(1)

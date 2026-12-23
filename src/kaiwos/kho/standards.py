@@ -6,7 +6,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from kaiwos.agents.extract import CATEGORIES
-from kaiwos.config import ROOT
+from kaiwos.config import ROOT, get_paths
 from kaiwos.db import Database
 from kaiwos.kho import documents as docs
 from kaiwos.legal import Registry
@@ -28,6 +28,11 @@ Chỉ lấy điều khoản liên quan tới thiết bị hoặc số liệu kh�
 --- TÀI LIỆU ---
 {text}
 """.replace("CATS", str(CATEGORIES))
+
+
+def open_registry() -> Registry:
+    """Danh mục chung (theo mã nguồn) cộng phần người dùng xác nhận (lưu cùng dữ liệu, không đụng file của Git)."""
+    return Registry(REGISTRY_PATH, local=get_paths().db.parent / "xac_nhan_tieu_chuan.yaml")
 
 
 def number_key(number: str) -> str:

@@ -77,6 +77,8 @@ MIGRATIONS: dict[int, list[str]] = {
               result TEXT NOT NULL, basis TEXT NOT NULL, offer TEXT, proof TEXT, reviewer TEXT NOT NULL,
               created_at TEXT NOT NULL, PRIMARY KEY (project, req_key, model))""",
          "ALTER TABLE unit_prices ADD COLUMN edited_by TEXT"],
+    # giữ câu yêu cầu lúc duyệt, để báo lại khi yêu cầu đổi và kết quả duyệt không còn khớp
+    11: ["ALTER TABLE match_reviews ADD COLUMN requirement TEXT"],
 }
 
 

@@ -35,10 +35,9 @@ def _search(db, paths, kind: str, **kw) -> None:
 
 
 def _confirm_standard(db) -> None:
-    from kaiwos.legal import Registry
     from kaiwos.legal.registry import STATUS_VN
 
-    registry = Registry(standards.REGISTRY_PATH)
+    registry = standards.open_registry()
     waiting = [n for n in dict.fromkeys(d["meta"].get("number") or d["title"] for d in docs.documents(db, "tieu_chuan"))
                if not standards.status_text(registry, n)[0]]
     if not waiting:
@@ -144,7 +143,7 @@ def _match(db, out: Path, project: str) -> None:
         st.dataframe(pd.DataFrame([{"Mã": r["code"], "Kết quả": r["result_vi"], "Loại thiết bị": r["device_type"],
                                     "Yêu cầu": r["requirement"], "Model": r["model"], "Lý do": r["reason"]}
                                    for r in rows]), hide_index=True, placeholder="—", alt="Ma trận đáp ứng kỹ thuật")
-        duyet_ui.review_form(db, project, rows)
+        duyet_ui.review_form(db, project, rows, reqs)
     if st.button("Lập file Ma_tran_dap_ung_ky_thuat.xlsx", icon=":material/table_view:"):
         for f in mr.write_all(out, db, project):
             _download(f)

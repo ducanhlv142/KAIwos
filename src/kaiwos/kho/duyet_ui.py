@@ -12,11 +12,18 @@ def _label(row: dict) -> str:
     return f"{row['code']} · {row['model'] if row['model_id'] else 'cam kết chung'} · {row['requirement'][:90]}"
 
 
-def review_form(db, project: str, rows: list[dict]) -> None:
+def review_form(db, project: str, rows: list[dict], reqs: list[dict]) -> None:
     """rows: các dòng của ma trận."""
     todo = [r for r in rows if not r["reviewer"] and r["result"] in reviews.OPEN
             and (r["model_id"] or r["device_type"] not in EQUIPMENT)]
     done = [r for r in rows if r["reviewer"]]
+    lost = reviews.orphans(db, project, reqs)
+    if lost:
+        with st.expander(f"{len(lost)} kết quả duyệt cũ không còn khớp yêu cầu nào, cần duyệt lại", icon=":material/warning:"):
+            st.caption("Tài liệu được đọc lại hoặc đã đổi nội dung. Hệ thống không tự áp kết quả cũ vì có thể đã là yêu cầu khác.")
+            st.table([{"Yêu cầu lúc duyệt": o["requirement"] or "", "Model": o["model"] or "cam kết chung",
+                       "Kết luận": "Đạt" if o["result"] == "DAT" else "Không đạt", "Căn cứ": o["basis"],
+                       "Người duyệt": o["reviewer"]} for o in lost])
     with st.expander(f"Duyệt dòng chương trình không tự kết luận được ({len(todo)} dòng, đã duyệt {len(done)})",
                      icon=":material/fact_check:"):
         st.caption("Dòng “Không đạt” theo datasheet không duyệt tay được. HSMT đổi câu chữ hoặc ngưỡng thì phải duyệt lại.")
