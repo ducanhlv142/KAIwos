@@ -170,13 +170,13 @@ def _total(scores: dict, weights: dict) -> float:
 def select(entries: list[tuple], k: int) -> tuple[str | None, list[dict]]:
     """entries: (mã, hạng: 2 hợp lệ / 1 tạm tính / 0 không hợp lệ, điểm). Bằng điểm thì giữ baseline cũ."""
     def key(e):
-        return (e[1], e[2] if e[2] is not None else -1)
+        return (e[1], e[2])
 
-    valid = [e for e in entries[:k] if e[1]]
+    valid = [e for e in entries[:k] if e[1] and e[2] is not None]       # chưa chấm điểm thì không làm baseline
     base = max(valid, key=key) if valid else None       # max giữ phần tử đầu khi bằng nhau
     log = []
     for e in entries[k:]:
-        replaced = bool(e[1]) and (base is None or key(e) > key(base))
+        replaced = bool(e[1]) and e[2] is not None and (base is None or key(e) > key(base))
         log.append({"before": base[0] if base else None, "before_score": base[2] if base else None, "new": e[0],
                     "new_score": e[2], "replaced": replaced})
         if replaced:
@@ -193,6 +193,8 @@ def _shift(weights: dict, key: str, delta: int) -> dict:
     new = max(0, weights[key] + delta)
     rest = sum(v for k, v in weights.items() if k != key)
     total = sum(weights.values())
+    if not rest:                                   # chỉ có một tiêu chí: không còn gì để bù trừ
+        return dict(weights)
     return {k: new if k == key else v * (total - new) / rest for k, v in weights.items()}
 
 
@@ -237,7 +239,8 @@ def evaluate(snap: dict, plans: list[dict]) -> dict:
 
     best, log = select([(r["code"], r["tier"], r["scores"]["total"]) for r in results], k)
     sensitivity = []
-    for key in WEIGHTS:
+    fixed = bool(method) and method.get("method") == "gia_thap_nhat"      # HSMT đã chốt cách chấm: không thử đổi
+    for key in () if fixed else WEIGHTS:
         for delta in (10, -10):
             w = _winner(results, _shift(weights, key, delta)) if best else None
             sensitivity.append({"criterion": NAMES[key], "delta": delta, "winner": w, "changed": w != _winner(results, weights)})

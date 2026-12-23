@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from kaiwos.agents.agent1 import read_boq_rows
-from kaiwos.config import ROOT
+from kaiwos.config import ROOT, project_file
 from kaiwos.plans import btl
 
 TEMPLATE = ROOT / "input" / "templates" / "bang_tinh_lai.xlsx"
@@ -24,9 +24,9 @@ def _money(x) -> str:
     return "—" if x is None else f"{x:,.0f}".replace(",", ".")
 
 
-def _template() -> Path | None:
+def _template(project: str) -> Path | None:
     """File mẫu đã nạp; chưa nạp thì dùng gia_von.xlsx nếu nó đúng mẫu."""
-    for path in (TEMPLATE, ROOT / "input" / "project" / "gia_von.xlsx"):
+    for path in (TEMPLATE, project_file(project, "gia_von.xlsx")):
         if path.is_file():
             try:
                 btl.load(path)
@@ -68,7 +68,7 @@ def render(paths, project: str) -> None:
             tmp.unlink()
             st.error(str(e))
         st.session_state["btl_tpl_id"] = upload.file_id
-    template = _template()
+    template = _template(project)
     if template is None:
         st.info("Chưa có file mẫu. Nạp một file bảng tính lãi (BTL) của công ty ở ô trên.")
         return
@@ -79,7 +79,7 @@ def render(paths, project: str) -> None:
         _reset(json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else btl.load(template), project)
 
     with st.container(horizontal=True):
-        boq = ROOT / "input" / "project" / "bang_ke.xlsx"
+        boq = project_file(project, "bang_ke.xlsx")
         if st.button("Lấy hạng mục từ bảng kê", icon=":material/list:", key="btl_boq", disabled=not boq.is_file()):
             current = st.session_state["btl"]["state"]
             items = [{"desc": r["item"], "unit": r.get("unit") or "", "qty": r.get("qty") or 0, "imported": True,

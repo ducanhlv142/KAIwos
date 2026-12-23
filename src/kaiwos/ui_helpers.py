@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from kaiwos import config
+
 # Nhóm thư mục đầu vào (khoá hiển thị -> thư mục con của input/)
 INPUT_GROUPS = {
     "Tài liệu dự án (BCNCKT, bảng kê, HSMT)": "project",
@@ -25,14 +27,19 @@ def safe_name(name: str) -> str:
     return base or "file"
 
 
-def save_upload(root: Path, group: str, filename: str, data: bytes) -> Path:
-    """Lưu vào input/<group>/ (không ghi đè: trùng tên thì thêm số). Từ chối đuôi file lạ."""
+def _folder(root: Path, group: str, project: str | None) -> Path:
+    """Tài liệu dự án nằm riêng theo dự án; các nhóm khác dùng chung."""
+    return config.project_folder(project, root) if group == "project" and project else root / "input" / group
+
+
+def save_upload(root: Path, group: str, filename: str, data: bytes, project: str | None = None) -> Path:
+    """Lưu vào thư mục của nhóm (không ghi đè: trùng tên thì thêm số). Từ chối đuôi file lạ."""
     if group not in INPUT_GROUPS.values():
         raise ValueError(f"Nhóm không hợp lệ: {group}")
     name = safe_name(filename)
     if Path(name).suffix.lower() not in ALLOWED_EXT:
         raise ValueError(f"Định dạng không hỗ trợ: {name}")
-    folder = root / "input" / group
+    folder = _folder(root, group, project)
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / name
     n = 1
@@ -43,8 +50,8 @@ def save_upload(root: Path, group: str, filename: str, data: bytes) -> Path:
     return dest
 
 
-def list_inputs(root: Path, group: str) -> list[Path]:
-    folder = root / "input" / group
+def list_inputs(root: Path, group: str, project: str | None = None) -> list[Path]:
+    folder = _folder(root, group, project)
     return sorted(p for p in folder.glob("*") if p.is_file() and p.name != ".gitkeep") if folder.exists() else []
 
 

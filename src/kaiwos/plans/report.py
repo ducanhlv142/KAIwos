@@ -14,6 +14,7 @@ from kaiwos.plans.engine import ADVANTAGE_ANCHORS, EQUIPMENT, NAMES, RISK_ANCHOR
 from kaiwos.writers import Col, Meta, SheetSpec, write_docx, write_xlsx
 
 _VERSION = "phuong_an v1"
+_NOT_CHOSEN = {True: "", False: " (chưa phải phương án được chọn, chỉ để xem số)"}
 _TIER = {2: "Hợp lệ", 1: "Tạm tính", 0: "Không hợp lệ"}
 
 
@@ -67,16 +68,26 @@ def _why(res: dict, code: str) -> str:
     return "Không được chọn: " + ("; ".join(r["reasons"]) or "điểm không cao hơn baseline")
 
 
+def _shift_text(res: dict, changed: list[str]) -> str:
+    if not res["best"]:
+        return "Chưa thử: chưa có phương án thắng"
+    if not res["sensitivity"]:
+        return "Không áp dụng: HSMT đánh giá theo giá thấp nhất"
+    return "Phương án thắng đổi khi: " + ", ".join(changed) if changed else "Không đổi phương án thắng"
+
+
 def _summary(snap: dict, plans: list[dict], res: dict, why_fewer: str) -> list[tuple[str, str]]:
     best = next((p for p in plans if p["code"] == res["best"]), None)
     r = next((x for x in res["results"] if x["code"] == res["best"]), None)
     label = "Baseline tạm (chưa kết luận được)" if res["provisional"] else "Phương án nên chọn"
     changed = [f"{s['criterion']} {s['delta']:+d}" for s in res["sensitivity"] if s["changed"]]
-    out = [("Căn cứ", snap["banner"]),
-           (label, f"{best['code']} – {best['name']}" if best else "Không phương án nào hợp lệ"),
+    unscored = not any(x["scores"]["scored"] for x in res["results"])
+    none = ("Chưa chọn được: chưa khai phương pháp đánh giá theo HSMT" if unscored and snap["mode"] == "HSMT" else
+            "Chưa chọn được: chưa đủ dữ liệu để chấm điểm" if unscored else "Không phương án nào hợp lệ")
+    out = [("Căn cứ", snap["banner"]), (label, f"{best['code']} – {best['name']}" if best else none),
            ("Điểm / giá", f"{r['scores']['total']} điểm; {_money(r['total'])}" if r else "chưa có"),
            ("Số phương án", f"{len(plans)} (khảo sát {res['k']}, so thêm {len(res['log'])})"),
-           ("Đổi trọng số ±10", "Phương án thắng đổi khi: " + ", ".join(changed) if changed else "Không đổi phương án thắng"),
+           ("Đổi trọng số ±10", _shift_text(res, changed)),
            ("Báo giá cần xin trước", f"{len(res['quotes_needed'])} hạng mục"),
            ("Độ tin cậy", "Thấp: còn thiếu dữ liệu" if res["provisional"] else "Trung bình: cần người rà soát")]
     if why_fewer:
@@ -140,10 +151,10 @@ def _dossier(path: Path, project: str, snap, plans, res, why_fewer, narrative) -
     return write_docx(path, "Hồ sơ các phương án dự thầu", Meta(project=project, prompt_version=_VERSION), blocks)
 
 
-def _sales(path: Path, project: str, snap, plan) -> Path:
+def _sales(path: Path, project: str, snap, plan, chosen: bool = True) -> Path:
     rows = _config_rows(snap, plan)
     if snap.get("vtd"):
-        return _sales_company(path, project, snap, plan, rows)
+        return _sales_company(path, project, snap, plan, rows, chosen)
     for r in rows:
         r["note"] = ("Không được cắt: có yêu cầu kỹ thuật bắt buộc" if snap["reqs"].get(r["device_type"])
                      else "Có thể xem xét giảm nếu HSMT không yêu cầu")
@@ -156,7 +167,7 @@ def _sales(path: Path, project: str, snap, plan) -> Path:
                 formula='=IF(ISNUMBER({cost}),{cost}/(1-%s),"")' % snap["min_margin"]),
             Col("Thành tiền chào (₫)", "amount", "vnd", 19, formula='=IF(ISNUMBER({sell}),{sell}*{qty},"")', total=True),
             Col("Giảm được không", "note", width=44)]
-    info = [("Căn cứ", snap["banner"]), ("Phương án", f"{plan['code']} – {plan['name']}"),
+    info = [("Căn cứ", snap["banner"]), ("Phương án", f"{plan['code']} – {plan['name']}" + _NOT_CHOSEN[bool(chosen)]),
             ("Hạng mục có giá vốn", f"{sum(r['cost'] is not None for r in rows)}/{len(rows)}"),
             ("Lợi nhuận", f"Biên đề xuất {snap['margin']:.0%}, sàn {snap['min_margin']:.0%}" if full else
              "Chưa tính: còn thiếu giá vốn, dòng tổng chỉ là tạm tính")]
@@ -168,7 +179,7 @@ def _sales(path: Path, project: str, snap, plan) -> Path:
                   total_label="TỔNG CỘNG" if full else "TỔNG TẠM TÍNH")], Meta(project=project, prompt_version=_VERSION))
 
 
-def _sales_company(path: Path, project: str, snap, plan, rows: list[dict]) -> Path:
+def _sales_company(path: Path, project: str, snap, plan, rows: list[dict], chosen: bool = True) -> Path:
     """Giá cho Sales theo đúng bảng tính lãi của công ty: sheet Cal và P&L, công thức sống."""
     cfg = snap["vtd"]
     wb = openpyxl.Workbook()
@@ -176,7 +187,7 @@ def _sales_company(path: Path, project: str, snap, plan, rows: list[dict]) -> Pa
     ws.title = "Tom_tat"
     missing = sum(r["exw"] is None for r in rows)
     info = [("Tài liệu nội bộ.", ""), ("Dự án", project), ("Căn cứ", snap["banner"]),
-            ("Phương án", f"{plan['code']} – {plan['name']}"), ("Cách tính", f"Theo bảng tính lãi {cfg['file']}"),
+            ("Phương án", f"{plan['code']} – {plan['name']}" + _NOT_CHOSEN[bool(chosen)]), ("Cách tính", f"Theo bảng tính lãi {cfg['file']}"),
             ("Hạng mục chưa có giá vốn", f"{missing}/{len(rows)}" + (" – tổng chỉ là tạm tính" if missing else "")),
             ("Cần nhập cho gói này", "; ".join(cfg["pnl"]["fixed"]) or "không có"),
             ("Lưu ý", "Tỷ lệ chi phí lấy từ hợp đồng mẫu: người làm giá kiểm lại cho gói này")]
@@ -271,7 +282,7 @@ def write_all(out_dir: Path, project: str, snap: dict, plans: list[dict], res: d
              _dossier(dossier / "Ho_so_10_phuong_an.docx", project, snap, plans, res, why_fewer, narrative)]
     base = next((p for p in plans if p["code"] == res["best"]), plans[0] if plans else None)
     if base:
-        files.append(_sales(price / "Gia_cho_Sales.xlsx", project, snap, base))
+        files.append(_sales(price / "Gia_cho_Sales.xlsx", project, snap, base, bool(res["best"])))
         for old in price.glob("Yeu_cau_bao_gia_NSX*.docx"):     # bản nháp của phương án cũ không được để lại
             old.unlink()
         files += _rfq(price, snap, base)

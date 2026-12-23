@@ -25,8 +25,10 @@ pricing:
 plans:
   count: 10                 # số phương án cần so (khảo sát 40%, tối thiểu 1)
   weights: {gia: 45, bang_chung: 25, loi_the: 20, rui_ro: 10}
-  # Khi đã có HSMT phải khai đúng phương pháp đánh giá trong HSMT, ví dụ:
-  # evaluation: {method: gia_thap_nhat, page: 45}
+  # Khi đã có HSMT phải khai đúng phương pháp đánh giá trong HSMT, riêng cho từng dự án, ví dụ:
+  # evaluation:
+  #   AWOS-04: {method: gia_thap_nhat, page: 45}
+  #   Dự án khác: {weights: {gia: 70, bang_chung: 30}, page: 12}
 
 paths:
   output: output          # mọi dữ liệu hệ thống lưu ở đây: _he_thong/ (CSDL, bản gốc), _kho/, <dự án>/

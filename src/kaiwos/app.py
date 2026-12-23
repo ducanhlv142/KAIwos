@@ -14,7 +14,7 @@ import streamlit as st
 
 from kaiwos.plans import btl_ui
 from kaiwos import flow
-from kaiwos.config import ROOT, get_paths, settings
+from kaiwos.config import ROOT, get_paths, project_file, project_folder, settings
 from kaiwos.kho import ui as kho_ui
 from kaiwos.pricing import fx, records
 from kaiwos.storage import list_runs, open_database
@@ -42,7 +42,7 @@ def get_orchestrator():
 
 
 def boq_candidates() -> list[Path]:
-    return [p for p in list_inputs(ROOT, "project") + list_inputs(ROOT, "manual") if p.suffix.lower() == ".xlsx"]
+    return [p for p in list_inputs(ROOT, "project", project) + list_inputs(ROOT, "manual") if p.suffix.lower() == ".xlsx"]
 
 
 def download(label: str, path: Path, key: str) -> None:
@@ -79,13 +79,13 @@ def run_kind(choice: str, boq: Path | None, search: bool) -> None:
                                                    output_root=out, as_of=date.today(), search=search,
                                                    raw_dir=get_paths().raw)], []
             elif kind == "agent2":
-                results, errors = [orch.run_agent2(project, project_dir=ROOT / "input/project",
+                results, errors = [orch.run_agent2(project, project_dir=project_folder(project),
                                                    company_dir=ROOT / "input/company", boq_path=boq,
                                                    output_root=out)], []
             elif kind == "agent3":
                 results, errors = [orch.run_agent3(project, boq_path=boq, budget=budget, output_root=out)], []
             else:
-                results, errors = orch.run_all(project, project_dir=ROOT / "input/project",
+                results, errors = orch.run_all(project, project_dir=project_folder(project),
                                                company_dir=ROOT / "input/company", boq_path=boq,
                                                manual_dir=ROOT / "input/manual", budget=budget, output_root=out,
                                                search=search)
@@ -128,7 +128,7 @@ with st.container(horizontal=True):
     st.metric("Gói thầu đã thu thập", len(tenders), border=True,
               help=f"Trong {years} năm gần nhất. {sum(1 for t in tenders if t.get('award_price'))} gói có giá trúng thầu.")
     st.metric("Đơn giá hạng mục", len(prices), border=True, help=f"{sum(p['status'] == 'DUNG_DUOC' for p in prices)} giá đủ thông tin để đưa vào thống kê")
-    st.metric("Tài liệu đầu vào", sum(len(list_inputs(ROOT, g)) for g in INPUT_GROUPS.values()), border=True)
+    st.metric("Tài liệu đầu vào", sum(len(list_inputs(ROOT, g, project)) for g in INPUT_GROUPS.values()), border=True)
     st.metric("Bộ kết quả đã xuất", len(outs), border=True)
     role, hsmt_title = flow.mode(db, project)
     st.metric("Căn cứ", {"HSMT": "HSMT", "BCNCKT": "BCNCKT"}.get(role, "Chưa có"), border=True,
@@ -153,7 +153,7 @@ with tab_btl:
 # ---------------- luồng làm việc ----------------
 with tab_flow:
     st.caption("Làm lần lượt từ trên xuống. Mỗi bước có nút chạy riêng, file đã có và những điều còn chưa rõ.")
-    default = ROOT / "input" / "project" / "bang_ke.xlsx"
+    default = project_file(project, "bang_ke.xlsx")
     flow_boq = default if default.is_file() else (boq_candidates() or [None])[0]
     flow_steps = flow.steps(db, project, get_paths().project(project))
     for n, step in enumerate(flow_steps, 1):
@@ -165,7 +165,7 @@ with tab_flow:
             if key in ("b1", "b2", "b3"):
                 kind = {"b1": "Agent 1 – Giá hợp đồng", "b2": "Agent 2 – Chiến lược", "b3": "Agent 3 – Bản chào"}[key]
                 if key == "b3" and flow_boq is None:
-                    st.info("Cần bảng kê khối lượng trong input/project.")
+                    st.info("Cần bảng kê khối lượng của dự án này (nạp ở tab Dữ liệu đầu vào).")
                 if st.button(f"Chạy {kind}", key=f"flow_{key}", icon=":material/play_arrow:",
                              disabled=key == "b3" and flow_boq is None):
                     run_kind(kind, flow_boq, False)
@@ -206,13 +206,14 @@ with tab_in:
             st.error("Chưa chọn file nào.")
         for f in files:
             try:
-                dest = save_upload(ROOT, INPUT_GROUPS[label], f.name, f.getvalue())
+                dest = save_upload(ROOT, INPUT_GROUPS[label], f.name, f.getvalue(), project)
                 st.success(f"Đã lưu {dest.relative_to(ROOT)}")
             except ValueError as e:
                 st.error(str(e))
     st.subheader("File hiện có", anchor=False)
+    st.caption(f"Tài liệu dự án {project}: `{project_folder(project)}`. Các loại khác dùng chung mọi dự án.")
     for label, grp in INPUT_GROUPS.items():
-        items = list_inputs(ROOT, grp)
+        items = list_inputs(ROOT, grp, project)
         with st.expander(f"{label} ({len(items)})"):
             if items:
                 st.table(pd.DataFrame({"File": [p.name for p in items],

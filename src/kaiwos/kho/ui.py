@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from kaiwos import tong_hop
-from kaiwos.config import ROOT, settings
+from kaiwos.config import ROOT, project_file, project_folder, settings
 from kaiwos.kho import documents as docs
 from kaiwos.kho import equipment, report, standards
 from kaiwos.pricing.records import STATUS_VI
@@ -60,8 +60,8 @@ def _match(db, out: Path, project: str) -> None:
     from kaiwos.match import requirements as rq
 
     with st.expander("Đọc BCNCKT / HSMT", icon=":material/description:"):
-        files = sorted(f for f in (ROOT / "input" / "project").glob("*") if f.suffix.lower() in {".pdf", ".docx", ".txt", ".md"})
-        pick = st.selectbox("File trong input/project", files, index=None, format_func=lambda f: f.name, key="req_file")
+        files = sorted(f for f in project_folder(project).glob("*") if f.suffix.lower() in {".pdf", ".docx", ".txt", ".md"})
+        pick = st.selectbox(f"File của dự án {project}", files, index=None, format_func=lambda f: f.name, key="req_file")
         hsmt = st.checkbox("Đây là HSMT", key="req_hsmt")
         if st.button("Trích yêu cầu (gọi Claude)", icon=":material/play_arrow:", disabled=pick is None):
             from kaiwos.llm import make_client
@@ -176,9 +176,14 @@ def _profiles(db, paths) -> None:
 def _plans(db, paths, project: str) -> None:
     from kaiwos.plans.cli import execute
 
-    folder = ROOT / "input" / "project"
-    st.caption("Lấy bảng kê `input/project/bang_ke.xlsx` (không bắt buộc) và giá vốn `input/project/gia_von.xlsx` (nếu có; dùng được bảng tính lãi có sheet Cal và P&L).")
+    boq, cost = project_file(project, "bang_ke.xlsx"), project_file(project, "gia_von.xlsx")
+    found = lambda f: "có" if f.is_file() else "chưa có"
+    st.caption(f"Lấy từ `{boq.parent}`: bảng kê `bang_ke.xlsx` ({found(boq)}, không bắt buộc), giá vốn `gia_von.xlsx` "
+               f"({found(cost)}; dùng được bảng tính lãi có sheet Cal và P&L).")
     use_llm = st.checkbox("Nhờ Claude viết cách viết hồ sơ (10 lượt gọi)", key="plan_llm")
+    stuck = db.conn.execute("SELECT created_at FROM plan_runs WHERE project=? AND done=0", (project,)).fetchone()
+    fresh = bool(stuck) and st.checkbox(f"Bỏ lượt đang dở ({stuck['created_at'][:16]}), lấy dữ liệu và cấu hình mới",
+                                        key="plan_fresh")
     if st.button("Lập và so phương án", icon=":material/account_tree:"):
         llm = None
         if use_llm:
@@ -187,7 +192,7 @@ def _plans(db, paths, project: str) -> None:
             llm = make_client(settings())
             llm.step, llm.project, llm.on_usage = "plans_run", project, db.add_llm_usage
         with st.spinner("Đang lập phương án…"):
-            out = execute(db, llm, paths, project, folder / "bang_ke.xlsx", folder / "gia_von.xlsx")
+            out = execute(db, llm, paths, project, boq, cost, fresh=fresh)
         if out["pending"]:
             st.warning(out["pending"])
             return

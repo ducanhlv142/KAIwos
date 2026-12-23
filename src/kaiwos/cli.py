@@ -14,6 +14,11 @@ app.add_typer(run_app, name="run")
 _clients: list = []          # để in tổng token khi lệnh kết thúc (kể cả khi lỗi)
 
 
+def project_folder(project: str) -> Path:
+    from kaiwos import config
+    return config.project_folder(project)
+
+
 def _paths():
     from kaiwos.config import get_paths
     return get_paths()
@@ -90,14 +95,14 @@ def run_agent1(
 @run_app.command("agent2")
 def run_agent2(
     project: str = typer.Option("AWOS-04", help="Tên dự án đang phân tích"),
-    project_dir: Path = typer.Option(Path("input/project"), help="Thư mục tài liệu dự án (K0, K1/BCNCKT, HSMT...)"),
+    project_dir: Optional[Path] = typer.Option(None, help="Thư mục tài liệu dự án (mặc định theo tên dự án)"),
     company_dir: Path = typer.Option(Path("input/company"), help="Thư mục hồ sơ năng lực công ty"),
     boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx (để báo bất thường)"),
 ) -> None:
     """Agent 2 – đánh giá gói thầu và đề xuất chiến lược (chỉ đánh giá, không viết hồ sơ dự thầu)."""
     orch, _ = _orchestrator()
     try:
-        res = orch.run_agent2(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
+        res = orch.run_agent2(project, project_dir=project_dir or project_folder(project), company_dir=company_dir, boq_path=boq,
                               output_root=_paths().project(project))
     except FileNotFoundError as e:
         typer.echo(str(e))
@@ -124,7 +129,7 @@ def run_agent3(
 @run_app.command("all")
 def run_all(
     project: str = typer.Option("AWOS-04", help="Tên dự án đang phân tích"),
-    project_dir: Path = typer.Option(Path("input/project")),
+    project_dir: Optional[Path] = typer.Option(None, help="Thư mục tài liệu dự án (mặc định theo tên dự án)"),
     company_dir: Path = typer.Option(Path("input/company")),
     manual: Path = typer.Option(Path("input/manual")),
     boq: Optional[Path] = typer.Option(None, help="Bảng kê khối lượng .xlsx (cần để chạy Agent 3)"),
@@ -133,7 +138,7 @@ def run_all(
 ) -> None:
     """Chạy lần lượt Agent 1, Agent 2, Agent 3 (Agent 3 cần --boq)."""
     orch, _ = _orchestrator()
-    results, errors = orch.run_all(project, project_dir=project_dir, company_dir=company_dir, boq_path=boq,
+    results, errors = orch.run_all(project, project_dir=project_dir or project_folder(project), company_dir=company_dir, boq_path=boq,
                                    manual_dir=manual, budget=budget, output_root=_paths().project(project),
                                    search=search)
     for r in results:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from kaiwos import config
 from kaiwos.agents.agent1 import read_boq_rows
 from kaiwos.compete import analysis, facts
 from kaiwos.db import Database
@@ -112,6 +113,14 @@ def _exceeds(requirement: dict, params: list[dict]) -> bool:
     return False
 
 
+def evaluation_of(cfg: dict, project: str) -> dict | None:
+    """Phương pháp đánh giá theo HSMT của ĐÚNG dự án. Khai kiểu cũ (không ghi tên dự án) chỉ tính cho dự án mặc định."""
+    declared = (cfg.get("plans") or {}).get("evaluation") or {}
+    if "method" in declared or "weights" in declared:
+        return declared if config.is_default_project(project) else None
+    return next((v for k, v in declared.items() if str(k).strip().casefold() == project.strip().casefold()), None)
+
+
 def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: dict) -> dict:
     pricing, plans_cfg = cfg.get("pricing") or {}, cfg.get("plans") or {}
     margin, min_margin = float(pricing.get("margin", 0.15)), float(pricing.get("min_margin", 0.08))
@@ -201,4 +210,4 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
             "line_price": line_price, "tactics": analysis.tactics(db, project), "mode": mode,
             "banner": match_report.banner(doc) if doc else match_report.DRAFT, "warnings": warnings,
             "margin": margin, "min_margin": min_margin, "weights": {**WEIGHTS, **(plans_cfg.get("weights") or {})},
-            "evaluation": plans_cfg.get("evaluation") if mode == "HSMT" else None, "vtd": company}
+            "evaluation": evaluation_of(cfg, project) if mode == "HSMT" else None, "vtd": company}

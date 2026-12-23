@@ -26,6 +26,27 @@ def sources_config() -> dict:
     return load_yaml("sources")
 
 
+# ---------- file đầu vào của từng dự án ----------
+def safe_folder(name: str) -> str:
+    """Tên dự án thành đúng một cấp thư mục."""
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name or "").strip(" ._") or "chua_dat_ten"
+
+
+def is_default_project(project: str) -> bool:
+    default = (settings().get("project") or {}).get("default") or "AWOS-04"
+    return (project or "").strip().casefold() == str(default).strip().casefold()
+
+
+def project_folder(project: str, root: Path | None = None) -> Path:
+    """Dự án mặc định dùng input/project (như trước nay); dự án khác có thư mục riêng, không dùng chung file."""
+    base = (root or ROOT) / "input"
+    return base / "project" if is_default_project(project) else base / "du_an" / safe_folder(project)
+
+
+def project_file(project: str, name: str, root: Path | None = None) -> Path:
+    return project_folder(project, root) / name
+
+
 # ---------- đường dẫn dữ liệu ----------
 # Giá trị mặc định cũ trong settings.yaml của người dùng: coi như không đặt, để dữ liệu theo paths.output.
 _OLD_DEFAULTS = {"db": "data/kaiwos.db", "raw": "data/raw", "vectorstore": "data/vectorstore"}
@@ -43,8 +64,7 @@ class Paths:
 
     def project(self, name: str) -> Path:
         """Thư mục của một dự án; tên chỉ là một cấp thư mục, không được trùng thư mục hệ thống (_...)."""
-        safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name or "").strip(" ._")
-        return self.output / (safe or "chua_dat_ten")
+        return self.output / safe_folder(name)
 
     @property
     def kho_thiet_bi(self) -> Path:
