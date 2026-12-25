@@ -11,7 +11,7 @@ KAIwos đi theo năm bước, bước sau dùng kết quả của bước trư�
 | Bước | Việc làm | File chính |
 |---|---|---|
 | **B1 – Giá và dữ liệu thiết bị** | Gom giá hợp đồng AWOS 3 năm gần nhất; đọc datasheet thiết bị; đối chiếu từng yêu cầu kỹ thuật với thiết bị | `Chi_tiet_gia.xlsx`, `Kho_thiet_bi.xlsx`, `Ma_tran_dap_ung_ky_thuat.xlsx` |
-| **B2 – Chiến lược và đối thủ** | Đánh giá gói thầu theo pháp luật và năng lực VTD; phân tích đối thủ và các đòn cạnh tranh hợp pháp | `A2_Danh_gia_va_chien_luoc.docx`, `Chien_luoc_canh_tranh.docx` |
+| **B2 – Chiến lược và hãng đối thủ** | Đánh giá gói thầu theo pháp luật và năng lực VTD; so kỹ thuật thiết bị mình chào với các hãng sản xuất khác; cách cạnh tranh hợp pháp | `A2_Danh_gia_va_chien_luoc.docx`, `So_sanh_doi_thu.xlsx`, `Chien_luoc_canh_tranh.docx` |
 | **B3 – Bản chào đa phương án** | Ba mức giá chào (tiết kiệm, cân bằng, kỹ thuật cao) bằng công thức Excel | `A3_Ban_chao_da_phuong_an.xlsx` |
 | **Phương án hồ sơ** | Lập tối đa 10 phương án (cấu hình, giá, cách cạnh tranh, cách viết hồ sơ), chấm điểm và chọn bằng code | `So_sanh_10_phuong_an.xlsx`, `Ho_so_10_phuong_an.docx`, `Gia_cho_Sales.xlsx` |
 | **Tuyên bố đáp ứng** | Điền vào mẫu của dự án cũ, từng dòng yêu cầu của HSMT | `Tuyen_bo_dap_ung_<dự án>_v01.docx` và file truy vết |
@@ -26,8 +26,15 @@ KAIwos phải đọc tài liệu dài (BCNCKT, HSMT, datasheet) và có bước 
 |---|---|---|---|
 | Đọc BCNCKT, trích yêu cầu (`match read`) | 27 | khoảng 438.000 | Tốn nhất; 450 yêu cầu từ một bản BCNCKT dài |
 | Bóc lại đơn giá cũ (`price reextract`) | 7 | khoảng 156.000 | Chạy lại khi đổi prompt |
+| Đọc datasheet, manual của mình (22 tài liệu) | 60 | khoảng 765.000 | Mỗi tài liệu đọc một lần; manual dài tốn hơn datasheet nhiều |
+| Tìm và đọc một datasheet hãng đối thủ | 3 | khoảng 42.000 | Datasheet 3 trang, tính cả lượt tìm trên mạng |
+| Tìm giá công khai của một hãng | 2 | khoảng 38.000 | Thường không có giá, vẫn tốn lượt tìm |
+| Đọc ngưỡng tiêu chuẩn của một loại cảm biến | 1 | khoảng 11.000 | 18 điều khoản về gió; lưu lại, lần sau không tốn |
+| Phân tích cách cạnh tranh | 1 | khoảng 12.000 | Khi mới có một loại cảm biến so được |
 
-Chưa đo được (chưa chạy thật): đọc datasheet, phân tích đối thủ, viết phần "cách viết hồ sơ" của 10 phương án (10 lượt gọi). Số token của từng lần chạy được in cuối lệnh, và giao diện có ô **Token đã dùng** của cả dự án.
+Bảng so hãng, bảng giá và các file Excel do chương trình tính, không tốn token.
+
+Chưa đo được (chưa chạy thật): viết phần "cách viết hồ sơ" của 10 phương án (10 lượt gọi). Số token của từng lần chạy được in cuối lệnh, và giao diện có ô **Token đã dùng** của cả dự án.
 
 **Cách giảm:**
 - Đọc mỗi tài liệu **một lần**. Hệ thống nhớ đoạn đã đọc; chỉ dùng `--again` khi thật sự đổi prompt.
@@ -89,15 +96,22 @@ Lần đầu dùng kho văn bản pháp luật hoặc kho thiết bị, mô hìn
 | `input/manual/` | File tự tải từ trang cần đăng nhập (kết quả lựa chọn nhà thầu, thông báo mời thầu, hợp đồng) | B1 |
 | `input/equipment/` | Datasheet, manual thiết bị định chào | B1 |
 | `input/standards/` | Tiêu chuẩn ICAO, WMO, ISO bạn có quyền dùng | B1 |
-| `input/competitors/` | Tài liệu về đối thủ | B2 |
+| `input/competitors/` | Tài liệu có giá của nhà thầu khác (không bắt buộc) | B2 |
 | `input/legal/` | Luật, nghị định, thông tư đã tải | B2 |
 | `input/templates/` | **Một** file `.docx` tuyên bố đáp ứng của dự án tương tự | Tuyên bố đáp ứng |
 
-**Chỉ có tên đối thủ, không có tài liệu:** vào tab Thiết bị & tiêu chuẩn, mục Đối thủ, gõ tên rồi bấm "Tìm trên mạng rồi phân tích". Hệ thống cũng tự dùng các nhà thầu đã trúng gói cũ (từ Agent 1).
+**Đối thủ là hãng sản xuất thiết bị.** Hệ thống không gán sẵn hãng nào là của mình: mỗi gói bạn tự chọn hãng để chào, các hãng còn lại là đối thủ. Gói này chào AWI thì so với Vaisala, gói khác chào Vaisala thì AWI thành đối thủ. Vào tab Thiết bị & tiêu chuẩn, mục **Đối thủ**:
+1. Chọn **Hãng mình chào**, **Loại thiết bị**, **Model mình chào** và các **Hãng đối thủ** (đã chọn sẵn theo loại thiết bị, gõ thêm được).
+2. Bấm **Tìm datasheet hãng đối thủ**: hệ thống tìm tài liệu công khai, đọc một lần rồi lưu vào kho. Hãng đã có datasheet thì không tìm lại.
+3. Xem bảng so: theo yêu cầu dự án, theo tiêu chuẩn đã nạp, và so thẳng thông số. Mỗi số có trang nguồn; thiếu số liệu thì ghi "Chưa rõ".
+4. Đổi **Hãng mình chào** lúc nào cũng được, bảng so tự đảo theo, không tốn token. Phần **Cách cạnh tranh** viết riêng cho từng hãng nên phải bấm phân tích lại.
+5. Bấm **Tìm giá công khai** nếu cần; không có giá thì để trống. Bấm **Lập file So_sanh_doi_thu.xlsx** để xuất.
+
+Đã chọn hãng để chào thì phương án hồ sơ chỉ lấy thiết bị của hãng đó; loại nào kho chưa có datasheet của hãng thì lấy hãng khác và có dòng cảnh báo. Danh sách hãng nằm ở `config/hang_san_xuat.yaml`, sửa được. **Nhà thầu** chỉ so về giá, xem mục Nhà thầu.
 
 **File tổng hợp dùng chung mọi dự án** (tab Thiết bị & tiêu chuẩn, lưu ở `output/_kho/tong_hop/`):
 - `Danh_muc_cam_bien.xlsx`: mỗi hãng, model một dòng với các thông số chính. Không tốn token.
-- `Ho_so_doi_thu.xlsx`: nhà thầu, gói đã trúng, hãng thiết bị, liên danh, điểm mạnh, điểm yếu. Claude chỉ phân tích đối thủ có thông tin mới, còn lại dùng kết quả đã lưu.
+- `Gia_nha_thau.xlsx`: nhà thầu, các gói đã trúng, giá trúng, mức giảm giá. Không tốn token.
 
 **Giá vốn `gia_von.xlsx`** nhận một trong hai dạng:
 - **Bảng tính chi phí và lãi** của công ty (có sheet `Cal` và `P&L`): hệ thống lấy tỷ giá, phí, hệ số, tỷ lệ chi phí từ chính file đó, ghép theo **Ký mã hiệu**, và xuất `Gia_cho_Sales.xlsx` gồm hai sheet `Cal`, `P&L` có công thức sống. Khoản riêng từng hợp đồng (thuê lắp đặt, bảo lãnh dự thầu) để trống cho bạn nhập.
@@ -130,7 +144,9 @@ kaiwos run agent1 --boq input\project\bang_ke.xlsx          # B1: giá hợp đ�
 kaiwos equipment ingest                                       # đọc datasheet trong input\equipment
 kaiwos match read input\project\BCNCKT.pdf                    # trích yêu cầu kỹ thuật, lập ma trận
 kaiwos run agent2 --boq input\project\bang_ke.xlsx           # B2: đánh giá và chiến lược
-kaiwos compete run                                            # B2: đối thủ và đòn cạnh tranh
+kaiwos compete datasheets --hang Vaisala --device "cảm biến gió"   # tìm và đọc datasheet hãng đối thủ
+kaiwos compete compare --hang "<hãng mình chào>"              # so kỹ thuật với hãng đối thủ (không tốn token)
+kaiwos compete run                                            # B2: cách cạnh tranh
 kaiwos run agent3 --boq input\project\bang_ke.xlsx           # B3: ba mức giá chào
 kaiwos plans run                                              # lập và so các phương án hồ sơ
 kaiwos plans approve PA01                                     # bạn duyệt một phương án
@@ -183,7 +199,7 @@ Mỗi file đều mở đầu bằng phần kết luận ngắn. Trước khi d�
 | `output\_he_thong\raw\` | Bản gốc các trang web đã tải |
 | `output\_he_thong\vectorstore\` | Kho tìm kiếm văn bản pháp luật |
 | `output\_he_thong\sao_luu\` | Bản sao lưu tự động trước mỗi lần nâng cấp cơ sở dữ liệu |
-| `output\_kho\` | Kho thiết bị, tiêu chuẩn, đối thủ dùng chung các dự án |
+| `output\_kho\` | Kho thiết bị (có cả hãng đối thủ), tiêu chuẩn, file tổng hợp dùng chung các dự án |
 | `output\<dự án>\` | File kết quả của từng dự án |
 
 **Sao lưu và chuyển máy:** đóng KAIwos, chép cả hai thư mục `input\` và `output\` sang máy mới, rồi cài đặt như trên và chép đè vào. Khi cấu trúc dữ liệu đổi, KAIwos tự sao lưu rồi mới nâng cấp.
@@ -205,10 +221,10 @@ Mỗi file đều mở đầu bằng phần kết luận ngắn. Trước khi d�
 
 | Phần | Tình trạng |
 |---|---|
-| Giá hợp đồng, bảng giá, tỷ giá | Đã chạy thật. Kho giá còn mỏng: 23 mức giá, chưa mức nào đủ điều kiện dùng trong phép tính |
+| Giá hợp đồng, bảng giá, tỷ giá | Đã chạy thật. Kho giá còn mỏng: hơn 20 mức giá, chưa mức nào đủ điều kiện dùng trong phép tính |
 | Đọc BCNCKT AWOS-04 | Đã chạy thật (450 yêu cầu); khoảng một phần ba trích dẫn chưa khớp nguyên văn |
-| Đối chiếu yêu cầu với thiết bị | Chạy được nhưng toàn "Chưa rõ" vì chưa nạp datasheet |
-| Đối thủ, đòn cạnh tranh | Mới thử bằng dữ liệu giả lập; chưa chạy phân tích thật |
+| Đối chiếu yêu cầu với thiết bị | Đã chạy với 22/43 tài liệu thiết bị. Tách từng ý của yêu cầu về cảm biến: 11 đạt, 7 có điều kiện, 115 chưa rõ (chủ yếu vì chưa đọc hết datasheet) |
+| So với hãng đối thủ, cách cạnh tranh | Đã chạy thật với cảm biến gió: AWI và Vaisala, cả hai chiều. Các hãng và loại cảm biến khác chưa tìm datasheet |
 | Phương án hồ sơ và giá | Đã chạy trên bảng kê thật nhưng chỉ ra 1 phương án chưa kết luận (thiếu datasheet, giá vốn) |
 | Tuyên bố đáp ứng | Mới thử bằng mẫu giả lập (đã mở bằng Word xem bố cục); chưa có HSMT và mẫu thật |
 

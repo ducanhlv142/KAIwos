@@ -94,7 +94,7 @@ def test_template_upload_goes_to_templates_folder(tmp_path):
     assert p.parent == tmp_path / "input" / "templates" and p.suffix == ".docx"
 
 
-@pytest.mark.parametrize("kind", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ"])
+@pytest.mark.parametrize("kind", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ", "Nhà thầu"])
 def test_kho_sections_render_next_to_flow_tab_without_duplicate_keys(kind):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(APP, default_timeout=60).run()
@@ -108,3 +108,39 @@ def test_flow_tab_has_plan_and_statement_controls_once():
     assert not at.exception
     labels = [b.label for b in at.button]
     assert labels.count("Lập và so phương án") == 1 and labels.count("Lập Tuyên bố đáp ứng") == 1
+
+
+def test_rival_section_compares_makers_and_leaves_unknown_price_blank(tmp_path, monkeypatch):
+    """Mục Đối thủ với dữ liệu giả lập: chọn hãng, bảng so, giá trống khi chưa có."""
+    from streamlit.testing.v1 import AppTest
+
+    import test_hang
+    from kaiwos.config import get_paths
+    from kaiwos.db import Database
+
+    monkeypatch.setenv("KAIWOS_OUTPUT_DIR", str(tmp_path))
+    paths = get_paths()
+    paths.db.parent.mkdir(parents=True, exist_ok=True)
+    with Database(paths.db) as db:
+        test_hang._kho(db)
+        db.conn.commit()
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    next(b for b in at.button_group if b.key == "kho_kind").set_value("Đối thủ").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.selectbox(key="mine_AWOS-04").value is None and any("Chưa chọn hãng" in i.value for i in at.info)    # không mặc định hãng nào
+    assert at.button(key="flow_compete").disabled
+    at.selectbox(key="mine_AWOS-04").set_value("All Weather Inc. (AWI)").run()
+    assert not at.button(key="flow_compete").disabled
+    assert not at.exception, [e.value for e in at.exception]
+    table = next(d.value for d in at.dataframe if "So với Vaisala" in d.value.columns)
+    assert {"Mình hơn", "Mình kém"} <= set(table["So với Vaisala"])
+    price = next(d.value for d in at.dataframe if "Giá gốc" in d.value.columns)
+    assert list(price["Hãng"]) == ["All Weather Inc. (AWI)", "Vaisala"] and price["Giá gốc"].isna().all()
+    chosen = at.multiselect(key="rivals_AWOS-04_All Weather Inc. (AWI)_cảm biến gió").value
+    assert "Vaisala" in chosen and "ADB SAFEGATE" not in chosen
+    at.selectbox(key="model_AWOS-04_All Weather Inc. (AWI)_cảm biến gió").set_value("2041C").run()
+    assert not at.exception and any("2041C" in c for d in at.dataframe for c in map(str, d.value.columns))
+    at.selectbox(key="mine_AWOS-04").set_value("Vaisala").run()                  # đảo vai: AWI thành đối thủ
+    assert not at.exception and any("So với All Weather Inc. (AWI)" in d.value.columns for d in at.dataframe)
+    next(b for b in at.button if b.label == "Lập file So_sanh_doi_thu.xlsx").click().run()
+    assert not at.exception and (tmp_path / "AWOS-04" / "B2_chien_luoc" / "So_sanh_doi_thu.xlsx").is_file()

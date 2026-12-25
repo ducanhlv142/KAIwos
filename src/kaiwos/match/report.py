@@ -21,16 +21,11 @@ def _where(r: dict) -> str:
     return f"trang {r['page']}" if r["page"] else f"dòng {r['line']}" if r["line"] else "không khớp nguyên văn"
 
 
-def _ask(c: dict) -> str:
-    bits = [c.get("param"), c.get("op"), c.get("value"), c.get("value_max"), c.get("unit")]
-    return " ".join(str(b) for b in bits if b) + (f" ({c['condition']})" if c.get("condition") else "")
-
-
 def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[dict]]:
     """(tài liệu đang dùng, yêu cầu, dòng ma trận). Tính lại từ kho mỗi lần, không dùng lại kết quả cũ."""
     doc, reqs = rq.active(db, project)
     models: dict[tuple, list[dict]] = {}
-    for p in equipment.find(db):
+    for p in equipment.per_model(equipment.find(db)):
         if p["vendor"] and p["model"]:
             models.setdefault((p["device_type"], p["vendor"], p["model"], p["version"]), []).append(p)
     several = len({r["doc_title"] for r in reqs}) > 1
@@ -39,13 +34,13 @@ def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[di
     rows = []
     for r in reqs:
         base = {"code": r["code"], "device_type": r["device_type"], "requirement": r["requirement"],
-                "need": f" {r['logic']} ".join(_ask(c) for c in r["conditions"]), "req_where": r["where"]}
+                "need": f" {r['logic']} ".join(compare.need_text(c) for c in r["conditions"]), "req_where": r["where"]}
         found = [(k, v) for k, v in models.items() if k[0] == r["device_type"]]
         if not found:
             rows.append({**base, "model": "(chưa có trong kho)", "result": "CHUA_RO",
                          "reason": "Kho chưa có model thuộc loại thiết bị này", "page": None, "link": None})
         for (_, vendor, model, version), params in found:
-            parts = [compare.check(c, params) for c in r["conditions"]]
+            parts = [compare.check(c, params, r["item"] or "") for c in r["conditions"]]
             result = compare.combine(r["logic"], parts)
             used = [p for part in parts for p in part["params"] if p["page"]]
             if result == "DAT" and not used:

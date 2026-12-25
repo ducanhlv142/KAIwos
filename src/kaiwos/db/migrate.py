@@ -72,6 +72,11 @@ MIGRATIONS: dict[int, list[str]] = {
     # hồ sơ đối thủ dùng chung mọi dự án: phân tích một lần, chỉ làm lại khi có tin mới
     9: ["""CREATE TABLE competitor_profiles (competitor TEXT PRIMARY KEY, facts_hash TEXT NOT NULL,
              strengths TEXT NOT NULL, weaknesses TEXT NOT NULL, created_at TEXT NOT NULL)"""],
+    # so kỹ thuật với hãng đối thủ: ngưỡng của điều khoản tiêu chuẩn (đọc một lần), hãng mình chào của từng dự án
+    10: ["ALTER TABLE standard_clauses ADD COLUMN conditions TEXT",
+         "ALTER TABLE equipment_params ADD COLUMN series TEXT",
+         """CREATE TABLE project_settings (project TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+              PRIMARY KEY (project, key))"""],
 }
 
 

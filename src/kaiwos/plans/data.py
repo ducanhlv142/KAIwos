@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 
 from kaiwos.agents.agent1 import read_boq_rows
-from kaiwos.compete import analysis, facts
+from kaiwos.compete import analysis, hang
 from kaiwos.db import Database
-from kaiwos.kho import equipment
+from kaiwos.kho import equipment, vendors
 from kaiwos.match import compare
 from kaiwos.match import report as match_report
 from kaiwos.pricing.equipment import has_child_of_same_kind, is_group_header
@@ -84,7 +84,7 @@ def apply_vtd(cfg: dict, cand: dict, vendor: str, model: str) -> bool:
     """Ghép theo ký mã hiệu; nhiều hãng cùng ký mã hiệu thì phải trùng cả hãng."""
     hits = [x for x in cfg["items"] if x["model"] and records.canon(x["model"]) == records.canon(model)]
     if len(hits) > 1:
-        hits = [x for x in hits if records.canon(x["brand"]) == records.canon(vendor)]
+        hits = [x for x in hits if vendors.same(x["brand"], vendor)]
     if not hits:
         return False
     cand.update(_fill(cfg, hits[0]), price_src="giá vốn")
@@ -98,7 +98,7 @@ def line_cost(cfg: dict, item: str) -> dict | None:
 
 def _exceeds(requirement: dict, params: list[dict]) -> bool:
     for cond in requirement["conditions"]:
-        got = compare.check(cond, params)
+        got = compare.check(cond, params, requirement.get("item") or "")
         if got["result"] != "DAT" or cond.get("op") not in ("<=", ">=") or not got["params"]:
             continue
         p = got["params"][0]
@@ -122,20 +122,19 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
     company = vtd.load(cost_path)                   # bảng tính lãi của công ty; không phải thì đọc cột "Giá vốn"
     costs = [] if company else read_costs(cost_path)
     market = [p for p in records.evaluate(db.unit_prices(project), fx.rates(db)) if p["status"] == "DUNG_DUOC"]
-    rivals = {records.canon(f["content"]) for f in facts.all_facts(db, project) if f["kind"] == "hãng thiết bị"}
 
     def price_of(vendor: str, model: str):
         same = lambda a, b: records.canon(a or "") == records.canon(b or "")
-        hit = next((c for c in costs if c["model"] and same(c["model"], model) and same(c["hãng"], vendor)), None)
+        hit = next((c for c in costs if c["model"] and same(c["model"], model) and vendors.same(c["hãng"], vendor)), None)
         if hit:
             return round(hit["cost"] / (1 - margin), 2), hit["cost"], "giá vốn"
-        known = [p["compare_price"] for p in market if same(p["vendor"], vendor) and same(p["model"], model)]
+        known = [p["compare_price"] for p in market if vendors.same(p["vendor"], vendor) and same(p["model"], model)]
         if known:
             return sorted(known)[len(known) // 2], None, "giá tham khảo thị trường"
         return None, None, ""
 
     models: dict[tuple, list] = {}
-    for p in equipment.find(db):
+    for p in equipment.per_model(equipment.find(db)):
         if p["vendor"] and p["model"] and p["device_type"] in EQUIPMENT:
             models.setdefault((p["device_type"], p["vendor"], p["model"], p["version"] or ""), []).append(p)
     candidates: dict[str, list] = {}
@@ -143,7 +142,7 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
     for (dtype, vendor, model, version), params in models.items():
         results, evidence, exceed = {}, [], 0
         for r in by_type.get(dtype, []):
-            parts = [compare.check(c, params) for c in r["conditions"]]
+            parts = [compare.check(c, params, r["item"] or "") for c in r["conditions"]]
             res = compare.combine(r["logic"], parts)
             if res in ("DAT", "CO_DIEU_KIEN") and any(p["page"] for x in parts for p in x["params"]):
                 evidence.append(r["code"])
@@ -162,11 +161,21 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
              "unclear_reqs": [c for c, x in results.items() if x == "CHUA_RO"]})
         if company:
             apply_vtd(company, candidates[dtype][-1], vendor, model)
-    for dtype, cs in candidates.items():          # hơn đối thủ: yêu cầu mình đạt, model của hãng đối thủ không đạt
-        rival = [c for c in cs if any(records.canon(c["vendor"]) in x for x in rivals)]
+    for dtype, cs in candidates.items():          # hơn đối thủ: yêu cầu mình đạt, có hãng khác không model nào đạt
         for c in cs:
+            others: dict[str, list] = {}
+            for r in cs:
+                if vendors.company(r["vendor"]) != vendors.company(c["vendor"]):
+                    others.setdefault(r["vendor"], []).append(checked[(dtype, r["id"])])
             c["beats"] = sum(1 for code in c["evidence"]
-                             if any(r is not c and checked[(dtype, r["id"])].get(code) == "KHONG_DAT" for r in rival))
+                             if any(all(x.get(code) == "KHONG_DAT" for x in got) for got in others.values()))
+
+    mine, borrowed = hang.mine_of(db, project), []
+    for dtype, cs in candidates.items() if mine else ():      # đã chọn hãng để chào thì không lấy máy của đối thủ
+        own = [c for c in cs if vendors.company(c["vendor"]) == vendors.company(mine)]
+        candidates[dtype] = own or cs
+        if not own:
+            borrowed.append(dtype)
 
     has_boq = bool(boq_path) and Path(boq_path).is_file()
     if has_boq:
@@ -191,10 +200,12 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
         warnings.append("Chưa đọc BCNCKT/HSMT (vào tab Thiết bị & tiêu chuẩn, mục Đối chiếu): không xét được đạt kỹ thuật.")
     if not candidates:
         warnings.append("Kho thiết bị chưa có model nào khớp loại thiết bị của bảng kê.")
+    if borrowed:
+        warnings.append(f"Kho chưa có datasheet của {mine} cho: {', '.join(borrowed)}. Phương án đang lấy thiết bị hãng khác.")
     if not costs and not company:
         warnings.append(f"Chưa có giá vốn ({Path(cost_path).name}): không tính được giá bán và lợi nhuận.")
     if not analysis.tactics(db, project):
-        warnings.append("Chưa phân tích đối thủ (tab Thiết bị & tiêu chuẩn, mục Đối thủ).")
+        warnings.append("Chưa phân tích cách cạnh tranh với hãng đối thủ (tab Thiết bị & tiêu chuẩn, mục Đối thủ).")
     mode = doc["role"] if doc else "BCNCKT"
     return {"lines": line_list, "reqs": {t: [r["code"] for r in rs] for t, rs in by_type.items()},
             "req_text": {r["code"]: r["requirement"] for r in reqs}, "candidates": candidates,

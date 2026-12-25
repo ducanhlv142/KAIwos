@@ -11,7 +11,7 @@ INPUT_GROUPS = {
     "Văn bản pháp luật": "legal",
     "Thiết bị (datasheet, manual)": "equipment",
     "Tiêu chuẩn": "standards",
-    "Đối thủ": "competitors",
+    "Giá của nhà thầu khác": "competitors",
     "File tự tải (KQLCNT, TBMT, hợp đồng)": "manual",
     "Mẫu Tuyên bố đáp ứng (.docx của dự án cũ)": "templates",
 }

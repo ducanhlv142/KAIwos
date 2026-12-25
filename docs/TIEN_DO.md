@@ -120,3 +120,23 @@ Chưa làm: nạp datasheet và đọc yêu cầu vẫn chỉ có ở dòng lệ
 - `gia_von.xlsx` có sheet `Cal` và `P&L` thì tính giá theo đúng công thức trong file; xuất `Gia_cho_Sales.xlsx` gồm hai sheet có công thức sống.
 - Đã đối chiếu với một bảng thật: giá chào, tổng chi phí, lãi tính toán khớp. Chưa chạy với bảng giá gói AWOS (chưa có).
 - Tab "Bảng tính lãi" trên web: tính ngay, xuất vào đúng file mẫu BTL. Đã đối chiếu bằng Excel với file thật. Chưa có bảng giá gói AWOS để chạy thật.
+
+## File tổng hợp dùng chung (25/12/2026, đã merge vào main)
+
+- `Danh_muc_cam_bien.xlsx`: mỗi hãng, model một dòng, không tốn token. (`Ho_so_doi_thu.xlsx` đã bỏ, xem mục dưới.)
+
+## So sánh với hãng đối thủ (25/12/2026, đã merge vào main)
+
+Đổi cách hiểu theo người dùng: **đối thủ là hãng sản xuất thiết bị**, so kỹ thuật là chính; **nhà thầu chỉ so về giá**.
+
+- Schema v10: `project_settings` (hãng, model mình chào của từng dự án), cột ngưỡng cho điều khoản tiêu chuẩn.
+- `config/hang_san_xuat.yaml` + `kho/vendors.py`: 26 hãng theo ba nhóm (thêm 3 hãng phụ trợ để gộp tên), gộp cách viết tên, công ty mẹ (AWI thuộc ADB SAFEGATE nên không phải đối thủ của nhau).
+- Dòng trống hãng: lấy theo model trong cùng tài liệu; chỉ biết hãng của cả tài liệu thì ghi "(theo tài liệu)" và chỉ để tham khảo.
+- `compete/hang.py`: so theo yêu cầu dự án, tiêu chuẩn, thông số hai hãng; điểm mạnh, điểm yếu, gợi ý model khác của hãng mình; giá không có thì để trống.
+- `match/compare.py`: xét từng giá trị datasheet; hiểu 0–359°, cấp IP, điện áp, Serial gồm RS-232/422/485, quy đổi trong ngoặc, sai số hai mức ("0,1 m/s hoặc 2%, lấy số lớn").
+- Thông số ghi chung cả dòng sản phẩm (WMT700): lưu tên dòng ở cột `series`, tính cho từng model nêu trong cùng tài liệu.
+- `compete/nha_thau.py`: bảng giá nhà thầu, `Gia_nha_thau.xlsx`; không gọi LLM. Prompt `b2_canh_tranh` v0.2.
+- **Không mặc định hãng nào là của mình**: chọn theo từng dự án, chưa chọn thì dừng trước khi gọi Claude. Phân tích cạnh tranh ghi kèm hãng, đổi hãng hoặc phân tích bản cũ (coi nhà thầu là đối thủ) thì không dùng lại.
+- Phương án hồ sơ chỉ lấy thiết bị của hãng đã chọn; loại chưa có datasheet của hãng đó thì lấy hãng khác kèm cảnh báo.
+- Đã chạy thật trên bản sao dữ liệu: Vaisala WMT700 (95 thông số, 42.000 token), 1 giá niêm yết, 18 điều khoản tiêu chuẩn, 1 lần phân tích; thử cả hai chiều AWI và Vaisala.
+- Còn lại: đọc nốt 21 tài liệu thiết bị; tìm datasheet các hãng và loại cảm biến khác; xác nhận hiệu lực tiêu chuẩn.

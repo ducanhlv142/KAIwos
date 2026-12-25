@@ -114,7 +114,7 @@ def _rows(db: Database, project: str) -> tuple[dict, list[dict]]:
         if cid in cands:
             chosen[ln["device_type"]] = cands[cid]
     params: dict[str, list] = {}
-    for p in equipment.find(db):
+    for p in equipment.per_model(equipment.find(db)):
         params.setdefault(" ".join(filter(None, (p["vendor"], p["model"], p["version"]))), []).append(p)
     located: list[tuple[dict, str]] = []
     for path in dict.fromkeys(r["doc_path"] for r in reqs):          # số hiệu và thứ tự tính trong từng file HSMT

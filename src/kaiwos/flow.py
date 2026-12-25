@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from kaiwos.config import ROOT
+from kaiwos.compete import hang
 from kaiwos.db import Database
 from kaiwos.match import report as match_report
 from kaiwos.match import requirements as rq
@@ -15,7 +16,7 @@ from kaiwos.plans import engine
 from kaiwos.pricing import fx, records
 from kaiwos.statement import build
 
-TITLES = {"b1": "B1 – Giá và dữ liệu thiết bị", "b2": "B2 – Chiến lược và đối thủ", "b3": "B3 – Bản chào đa phương án",
+TITLES = {"b1": "B1 – Giá và dữ liệu thiết bị", "b2": "B2 – Chiến lược và hãng đối thủ", "b3": "B3 – Bản chào đa phương án",
           "plans": "Phương án hồ sơ thầu và giá", "statement": "Tuyên bố đáp ứng"}
 
 
@@ -87,6 +88,16 @@ def _match_gaps(db: Database, project: str) -> list[str]:
     return out
 
 
+def _rival_gaps(db: Database, project: str) -> list[str]:
+    if not hang.mine_of(db, project):
+        return [hang.NOT_CHOSEN]
+    compared = hang.overview(db, project)
+    if not compared:
+        return ["Kho chưa có cảm biến nào để so với hãng đối thủ"]
+    lacking = [res["device_type"] for res in compared if not res["rivals"]]
+    return [f"Chưa có datasheet hãng đối thủ cho: {', '.join(lacking)} (tab Thiết bị & tiêu chuẩn, mục Đối thủ)"] if lacking else []
+
+
 def steps(db: Database, project: str, out_dir: Path) -> list[dict]:
     """Mỗi bước: tên, trạng thái, file đã có, danh sách còn chưa rõ."""
     out_dir = Path(out_dir)
@@ -98,7 +109,7 @@ def steps(db: Database, project: str, out_dir: Path) -> list[dict]:
             plan_gaps.append(f"{len(res['quotes_needed'])} hạng mục cần xin báo giá trước khi kết luận")
     statement_files = _files(out_dir, "Tuyen_bo_dap_ung")
     spec = {"b1": (_files(out_dir, "B1_du_lieu"), _price_gaps(db, project) + _match_gaps(db, project)),
-            "b2": (_latest(out_dir, "agent2") + _files(out_dir, "B2_chien_luoc"), []),
+            "b2": (_latest(out_dir, "agent2") + _files(out_dir, "B2_chien_luoc"), _rival_gaps(db, project)),
             "b3": (_latest(out_dir, "agent3"), []),
             "plans": (_files(out_dir, "B3_gia", "Phuong_an_ho_so"), plan_gaps),
             "statement": (statement_files, build.missing(db, project, ROOT / "input" / "templates"))}
