@@ -302,7 +302,17 @@ def _merge(found: list[tuple[str, str, dict]]) -> dict:
 
 def check(cond: dict, params: list[dict], about: str = "") -> dict:
     """params: mọi dòng thông số của MỘT model; about: tên hạng mục của yêu cầu ("Thiết bị đo gió - hướng gió").
-    Trả {result, reason, params đã dùng}."""
+    Trả {result, reason, params đã dùng}. Số mượn của model gốc: không đạt thì biến thể cũng không đạt, còn đạt thì
+    mới là có điều kiện, vì datasheet chưa ghi riêng cho biến thể."""
+    got = _check(cond, params, about)
+    if not any(p.get("from_base") for p in got["params"]):
+        return got
+    met = got["result"] == "DAT"
+    return {**got, "result": "CO_DIEU_KIEN" if met else got["result"],
+            "reason": got["reason"] + " (số của model gốc" + (", cần hãng xác nhận cho đúng phiên bản)" if met else ")")}
+
+
+def _check(cond: dict, params: list[dict], about: str) -> dict:
     name, op = cond.get("param"), cond.get("op")
     rows = [p for p in params if canon(p["name"]) == canon(name)]
     if not rows:

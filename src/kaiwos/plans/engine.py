@@ -25,10 +25,11 @@ def signature(p: dict) -> tuple:
 
 def _order(kind: str, c: dict) -> tuple:
     price = c["price"] if c["price"] is not None else float("inf")
-    return {"ky_thuat": (c["unclear"], -c["passed"], -c["exceed"], price),
-            "chi_phi": (price, c["unclear"], -c["passed"]),
-            "canh_tranh": (-c["beats"], c["unclear"], -c["exceed"], price),
-            "rui_ro": (c["unclear"], -len(c["evidence"]), price)}[kind] + (c["id"],)
+    met = -c.get("met", 0)      # số thông số lẻ datasheet đã ghi đạt: phân định khi các máy cùng còn yêu cầu chưa rõ
+    return {"ky_thuat": (c["unclear"], -c["passed"], met, -c["exceed"], price),
+            "chi_phi": (price, c["unclear"], -c["passed"], met),
+            "canh_tranh": (-c["beats"], c["unclear"], met, -c["exceed"], price),
+            "rui_ro": (c["unclear"], -len(c["evidence"]), met, price)}[kind] + (c["id"],)
 
 
 def _types(snap: dict) -> list[str]:

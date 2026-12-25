@@ -24,10 +24,7 @@ def _where(r: dict) -> str:
 def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[dict]]:
     """(tài liệu đang dùng, yêu cầu, dòng ma trận). Tính lại từ kho mỗi lần, không dùng lại kết quả cũ."""
     doc, reqs = rq.active(db, project)
-    models: dict[tuple, list[dict]] = {}
-    for p in equipment.per_model(equipment.find(db)):
-        if p["vendor"] and p["model"]:
-            models.setdefault((p["device_type"], p["vendor"], p["model"], p["version"]), []).append(p)
+    models = equipment.by_version(equipment.per_model(equipment.find(db)))
     several = len({r["doc_title"] for r in reqs}) > 1
     for r in reqs:
         r["where"] = (f"{r['doc_title']}, " if several else "") + _where(r)      # số trang chỉ có nghĩa kèm tên file
@@ -37,7 +34,7 @@ def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[di
                 "need": f" {r['logic']} ".join(compare.need_text(c) for c in r["conditions"]), "req_where": r["where"]}
         found = [(k, v) for k, v in models.items() if k[0] == r["device_type"]]
         if not found:
-            rows.append({**base, "model": "(chưa có trong kho)", "result": "CHUA_RO",
+            rows.append({**base, "model": "(chưa có trong kho)", "result": "CHUA_RO", "base": None,
                          "reason": "Kho chưa có model thuộc loại thiết bị này", "page": None, "link": None})
         for (_, vendor, model, version), params in found:
             parts = [compare.check(c, params, r["item"] or "") for c in r["conditions"]]
@@ -51,6 +48,7 @@ def matrix(db: Database, project: str) -> tuple[dict | None, list[dict], list[di
                 path = Path(src["file_path"])
                 link = src["url"] or (path.resolve().as_uri() if path.exists() else str(path))
             rows.append({**base, "model": " ".join(filter(None, (vendor, model, version))), "result": result,
+                         "base": f"{vendor} {model}" if version else None,
                          "reason": "; ".join(dict.fromkeys(p["reason"] for p in parts)),
                          "page": src["page"] if src else None, "link": link})
     for row in rows:
