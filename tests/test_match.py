@@ -50,9 +50,59 @@ def _param(name, value, unit, condition=None, page=1, status="DUNG_DUOC", model=
     # khác giá trị "bằng": có thể tốt hơn yêu cầu, code không tự kết luận trượt
     (_cond("start_threshold", "=", "0,1", "m/s"), _param("start_threshold", "0.01", "m/s"), "CHUA_RO"),
     (_cond("start_threshold", "=", "0,1", "m/s"), _param("start_threshold", "0.1", "m/s"), "DAT"),
+    # cách ghi hay gặp trong datasheet thật: quy đổi trong ngoặc, đơn vị nằm trong giá trị, tên đại lượng hai thứ tiếng
+    (_cond("measurement_range", "range", "0", "m/s", "tốc độ gió", value_max="60"),
+     _param("measurement_range", "0 – 65 m/s (0–145 mph)", "m/s", "wind speed"), "DAT"),
+    (_cond("measurement_range", "range", "0", "m/s", value_max="60"),
+     _param("measurement_range", "0 – 65 m/s", "m/s", "wind speed"), "CO_DIEU_KIEN"),
+    (_cond("measurement_range", "range", "0", "m", value_max="7600"),
+     _param("measurement_range", "0... 7.6 km (0... 25 000 ft)", "km (ft)"), "DAT"),
+    (_cond("accuracy", "<=", "3", "độ", "hướng gió"), _param("accuracy", "± 2", "degrees", "wind direction"), "DAT"),
+    (_cond("accuracy", "<=", "3", "độ", "hướng gió"), _param("accuracy", "± 2", "°", "wind speed"), "CHUA_RO"),
+    (_cond("accuracy", "<=", "3", "%", "tốc độ gió"), _param("accuracy", "±2%", "%", "wind speed @ 12 m/s"), "CO_DIEU_KIEN"),
+    (_cond("measurement_range", "range", "0", "m/s", value_max="75"), _param("measurement_range", "to 75", "m/s"), "CO_DIEU_KIEN"),
+    (_cond("measurement_range", "range", "0", "m/s", value_max="75"), _param("measurement_range", "up to 60", "m/s"), "KHONG_DAT"),
+    # hai mức để chọn không phải một dải đo
+    (_cond("measurement_range", "range", "0", "ft", value_max="20000"),
+     _param("measurement_range", "to 25,000 ft. or to 12,500 ft (selectable)", "ft"), "CHUA_RO"),
+    (_cond("power_supply", "range", "120", "V", value_max="200"), _param("power_supply", "115 / 230", "V"), "CHUA_RO"),
+    # hai tài liệu gọi một thông số bằng hai tên
+    (_cond("start_threshold", "<=", "0.3", "m/s"), _param("starting_threshold", "0.01", "m/s"), "DAT"),
+    # độ phân giải "=": càng nhỏ càng tốt, nhỏ hơn mức yêu cầu là đạt
+    (_cond("resolution", "=", "1", "độ", "hướng gió"), _param("resolution", "0.01", "°", "wind direction"), "DAT"),
+    (_cond("resolution", "=", "0.1", "m/s"), _param("resolution", "0.5", "m/s"), "KHONG_DAT"),
+    # gặp trên datasheet thật của AWOS-04
+    (_cond("measurement_range", "range", "0", "độ", "hướng gió", value_max="360"),
+     _param("measurement_range", "0 – 359", "°", "wind direction"), "DAT"),                       # đủ vòng tròn
+    (_cond("measurement_range", "range", "0", "độ", "hướng gió", value_max="360"),
+     _param("measurement_range", "0 – 355", "°", "wind direction"), "KHONG_DAT"),
+    (_cond("measurement_range", "range", "0", "m/s", "tương đương 0 đến 150KT", value_max="75"),
+     _param("measurement_range", "0 – 65", "m/s"), "KHONG_DAT"),                                   # quy đổi không phải điều kiện đo
+    (_cond("resolution", "<=", "1", None, "hướng gió"), _param("resolution", "1", "°", "wind direction"), "DAT"),
+    (_cond("protection_rating", "=", "IP65", None), _param("protection_rating", "IP66 (NEMA 4X)", None), "DAT"),
+    (_cond("protection_rating", "=", "IP65", None), _param("protection_rating", "IP54", None), "KHONG_DAT"),
+    (_cond("protection_rating", "=", "IP65", None), _param("protection_rating", "IP67", None), "CHUA_RO"),  # ngâm nước khác phun nước
+    (_cond("protection_rating", "=", "IP65", None), _param("protection_rating", "NEMA 4X", None), "CHUA_RO"),
+    (_cond("protection_rating", "=", "IP67", None), _param("protection_rating", "IP66 and IP67", None), "DAT"),
+    (_cond("power_supply", "=", "12", "VDC"), _param("power_supply", "9 to 30 V DC", None), "DAT"),
+    (_cond("power_supply", "=", "12", "VDC"), _param("power_supply", "18 to 30 V DC", None), "CHUA_RO"),
+    (_cond("power_supply", "contains", "12 VDC/220VAC", None), _param("power_supply", "100/115/230 VAC ± 10 %", None), "CO_DIEU_KIEN"),
+    (_cond("power_supply", "contains", "12 VDC/220VAC", None), _param("power_supply", "12 VDC or 220 VAC", None), "DAT"),
+    (_cond("power_supply", "contains", "220VAC", None), _param("power_supply", "115 VAC", None), "CHUA_RO"),
+    (_cond("communication_interface", "contains", "Serial/Ethernet"),
+     _param("communication_interface", "RS-232, RS-485, Ethernet", None), "DAT"),
+    (_cond("communication_interface", "contains", "Serial/Ethernet"),
+     _param("communication_interface", "RS-422", None), "CO_DIEU_KIEN"),
 ])
 def test_compare_is_done_by_code(cond, param, want):
     assert compare.check(cond, [param])["result"] == want
+
+
+def test_item_name_tells_which_quantity_is_required():
+    need = _cond("measurement_range", "range", "0", "m/s", value_max="60")
+    ds = _param("measurement_range", "0 – 65 m/s", "m/s", "wind speed")
+    assert compare.check(need, [ds], "Thiết bị đo gió - tốc độ gió")["result"] == "DAT"
+    assert compare.check(need, [ds], "Thiết bị đo gió - hướng gió")["result"] == "CHUA_RO"
 
 
 def test_and_or_and_conflicting_datasheets():
@@ -186,3 +236,45 @@ def test_remove_wrongly_read_file_restores_previous_basis(tmp_path):
             rq.remove(db, "P", "khong_co.txt")
         assert rq.remove(db, "P", "nham.txt") == 1
         assert rq.active(db, "P")[0]["title"] == "bcnckt.txt" and len(rq.docs(db, "P")) == 1
+
+
+def test_many_values_are_judged_one_by_one():
+    need = _cond("operating_temperature", "range", "-10", "°C", value_max="49")
+    same = [_param("operating_temperature", "-40 ... +60", "°C"), _param("operating_temperature", "-55 to +70", "°C")]
+    assert compare.check(need, same)["result"] == "DAT"                       # số khác nhau nhưng số nào cũng đạt
+    assert len(compare.check(need, same)["params"]) == 2                      # vẫn đưa đủ nguồn
+    mixed = [same[0], _param("operating_temperature", "0 to +40", "°C")]
+    assert compare.check(need, mixed)["result"] == "CHUA_RO"
+    unread = [same[0], _param("operating_temperature", "-40 to 60 or 0 to 40 (option)", "°C")]
+    assert compare.check(need, unread)["result"] == "CO_DIEU_KIEN"            # còn mức khác phải chọn đúng cấu hình
+    fail = [_param("operating_temperature", "0 to +40", "°C"), unread[1]]
+    assert compare.check(need, fail)["result"] == "CHUA_RO"
+    assert compare.check(need, [{**p, "status": "MAU_THUAN"} for p in same])["result"] == "CHUA_RO"
+
+
+_TWO = "hoặc ±2% giá trị đo, tùy theo giá trị nào lớn hơn, trong dải 0 ÷ 75 m/s"
+
+
+@pytest.mark.parametrize("value, unit, cond, want", [
+    ("±0.1 m/s or 2 % of reading, whichever is greater", None, "wind speed 0 … 75 m/s", "DAT"),
+    ("±0,1 m/s oder 2 % v.Mw. (der größere Wert gilt)", None, "Windgeschwindigkeit 0 … 75 m/s", "DAT"),
+    ("±0.3 m/s or 3 % of reading, whichever is greater", None, "wind speed 0 … 75 m/s", "KHONG_DAT"),
+    ("±0.1 m/s or 2 % of reading, whichever is greater", None, "wind speed 0 … 60 m/s", "CO_DIEU_KIEN"),     # chưa phủ hết dải
+    ("±2%", "%", "wind speed @ 12 m/s", "CO_DIEU_KIEN"),                                                    # như AWI 2040
+    ("±5 % of reading", None, "wind speed 75 … 90 m/s", "CHUA_RO"),                                         # ngoài khoảng yêu cầu
+    ("±0.1 m/s or 2 %", None, "wind speed 0 … 75 m/s", "CHUA_RO"),                                          # không nói lấy số nào
+    ("2% FS", None, "wind speed", "CHUA_RO"),                                                               # % toàn thang
+    ("± 2", "°", "wind direction", "CHUA_RO"),
+])
+def test_accuracy_with_fixed_and_percent_levels(value, unit, cond, want):
+    need = _cond("accuracy", "<=", "0,1", "m/s", _TWO)
+    assert compare.check(need, [_param("accuracy", value, unit, cond)], "Thiết bị đo gió - tốc độ gió")["result"] == want
+
+
+def test_out_of_range_accuracy_row_does_not_hide_the_good_one():
+    need = _cond("accuracy", "<=", "0,1", "m/s", _TWO)
+    rows = [_param("accuracy", "±0.1 m/s or 2 %, whichever is greater", None, "wind speed 0 … 75 m/s"),
+            _param("accuracy", "±5 % of reading", None, "wind speed 75 … 90 m/s"), _param("accuracy", "±2", "°", "wind direction")]
+    assert compare.check(need, rows, "tốc độ gió")["result"] == "DAT"
+    cloud = _cond("accuracy", "<=", "10 m (33ft) hoặc 2% giá trị đo", None, "so với mục tiêu cố định, tùy theo giá trị nào lớn hơn")
+    assert compare.check(cloud, [_param("accuracy", "Greater of ±1 % or ±4 m (12 ft)", "% / m (ft)")])["result"] == "CO_DIEU_KIEN"

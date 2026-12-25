@@ -1,0 +1,49 @@
+# Danh sách hãng sản xuất thiết bị khí tượng hàng không, dùng để gộp tên hãng và gợi ý hãng đối thủ khi so kỹ thuật.
+# nhom: 1 = hệ thống AWOS trọn gói (đối thủ mặc định); 2 = cảm biến chuyên biệt (gợi ý theo loại thiết bị);
+#       3 = cảnh báo thời tiết nguy hiểm, mặt đường băng (chỉ khi người dùng chọn); 0 = phụ trợ, chỉ để gộp tên.
+# thuoc: công ty mẹ. Hai hãng cùng công ty mẹ không phải đối thủ của nhau.
+# san_pham: dòng sản phẩm để tìm đúng datasheet, KHÔNG phải dữ liệu đã kiểm chứng.
+hang:
+  - {ten: Vaisala, nhom: 1, nuoc: Phần Lan, ten_khac: [vaisala], san_pham: [AviMet, PWD, FS11, CL31, CL51, PTB330]}
+  - {ten: All Weather Inc. (AWI), nhom: 1, nuoc: Mỹ, thuoc: ADB SAFEGATE,       # adbsafegate.com, allweatherinc.com (từ 2022)
+     ten_khac: [awi, all weather, allweather, allweatherinc], san_pham: ["8339", "8340"]}
+  - {ten: ADB SAFEGATE, nhom: 1, nuoc: Bỉ, ten_khac: [adb safegate, adbsafegate, adb]}
+  - {ten: Campbell Scientific, nhom: 1, nuoc: Mỹ, ten_khac: [campbell scientific, campbellsci, campbell],
+     san_pham: [CampbellAero, CS120A, CS125, AtmosVue 30, SkyVue]}
+  - {ten: MicroStep-MIS, nhom: 1, nuoc: Slovakia, ten_khac: [microstep mis, microstep], san_pham: [IMS4]}
+  - {ten: Mesotech International, nhom: 1, nuoc: Mỹ, ten_khac: [mesotech international, mesotech]}
+  - {ten: MTECH Systems, nhom: 1, nuoc: Úc, ten_khac: [mtech systems, mtechsystems, mtech]}
+  - {ten: SIAP+MICROS, nhom: 1, nuoc: Ý, ten_khac: [siap micros, siapmicros, siap and micros]}
+  - {ten: Coastal Environmental Systems, nhom: 1, nuoc: Mỹ, san_pham: [WeatherPort],
+     ten_khac: [coastal environmental systems, coastalenvironmental, coastal environmental]}
+
+  - {ten: Biral, nhom: 2, nuoc: Anh, ten_khac: [biral, bristol industrial and research associates], san_pham: [SWS, VPF, BTD],
+     thiet_bi: [tầm nhìn/RVR, present weather, phát hiện giông sét]}
+  - {ten: Thies Clima, nhom: 2, nuoc: Đức, ten_khac: [thies clima, thiesclima, thies, adolf thies],
+     san_pham: [Ultrasonic Anemometer 2D/3D, LPM], thiet_bi: [cảm biến gió, lượng mưa, nhiệt độ - độ ẩm]}
+  - {ten: OTT HydroMet (Lufft), nhom: 2, nuoc: Đức, ten_khac: [ott hydromet, otthydromet, lufft, g lufft, ott hydromet lufft],
+     san_pham: [CHM 15k, CHM 8k, VS20, WS series], thiet_bi: [ceilometer, tầm nhìn/RVR, present weather]}
+  - {ten: Gill Instruments, nhom: 2, nuoc: Anh, ten_khac: [gill instruments, gillinstruments, gill], san_pham: [WindObserver],
+     thiet_bi: [cảm biến gió]}
+  - {ten: R.M. Young, nhom: 2, nuoc: Mỹ, ten_khac: [r m young, rm young, young, youngusa], thiet_bi: [cảm biến gió, khí áp]}
+  - {ten: Setra Systems, nhom: 2, nuoc: Mỹ, ten_khac: [setra systems, setra], thiet_bi: [khí áp]}
+  - {ten: Lambrecht meteo, nhom: 2, nuoc: Đức, thuoc: AEM, ten_khac: [lambrecht meteo, lambrecht],       # aem.eco
+     thiet_bi: [cảm biến gió, khí áp, nhiệt độ - độ ẩm]}
+  - {ten: Senseca (Delta OHM), nhom: 2, nuoc: Ý, ten_khac: [senseca, delta ohm, deltaohm],
+     thiet_bi: [tầm nhìn/RVR, ánh sáng nền, cảm biến gió, nhiệt độ - độ ẩm]}
+  - {ten: Optical Scientific (OSI), nhom: 2, nuoc: Mỹ, ten_khac: [optical scientific, opticalscientific, osi], san_pham: [OVS],
+     thiet_bi: [tầm nhìn/RVR, present weather]}
+
+  - {ten: Boschung, nhom: 3, nuoc: Thụy Sĩ, ten_khac: [boschung]}
+  - {ten: Findlay Irvine, nhom: 3, nuoc: Anh, ten_khac: [findlay irvine, findlayirvine], san_pham: [GripTester, Icelert]}
+  - {ten: Leosphere, nhom: 3, nuoc: Pháp, thuoc: Vaisala, ten_khac: [leosphere]}
+  - {ten: Mitsubishi Electric, nhom: 3, nuoc: Nhật Bản, ten_khac: [mitsubishi electric, mitsubishielectric]}
+  - {ten: Toshiba, nhom: 3, nuoc: Nhật Bản, ten_khac: [toshiba]}
+  - {ten: Furuno, nhom: 3, nuoc: Nhật Bản, ten_khac: [furuno]}
+  - {ten: DeTect, nhom: 3, nuoc: Mỹ, ten_khac: [detect, detect inc]}
+  - {ten: Earth Networks, nhom: 3, nuoc: Mỹ, thuoc: AEM, ten_khac: [earth networks, earthnetworks],      # aem.eco
+     thiet_bi: [phát hiện giông sét]}
+
+  - {ten: SATEL, nhom: 0, ten_khac: [satel, satelline]}
+  - {ten: SGS Frangible Towers, nhom: 0, ten_khac: [sgs frangible towers, sgs frangible tower]}
+  - {ten: HP, nhom: 0, ten_khac: [hp, hewlett packard]}

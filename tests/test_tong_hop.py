@@ -1,11 +1,8 @@
-"""File tổng hợp: danh mục cảm biến và hồ sơ đối thủ (dữ liệu GIẢ LẬP)."""
-import json
-
+"""File tổng hợp: danh mục cảm biến và giá nhà thầu (dữ liệu GIẢ LẬP)."""
 import openpyxl
 
 from kaiwos import tong_hop
 from kaiwos.db import Database
-from kaiwos.llm import FakeClient
 
 
 def _param(db, doc, vendor, model, name, value, unit="m/s", page=1, device="cảm biến gió"):
@@ -46,27 +43,17 @@ def test_one_row_per_sensor_model(tmp_path):
         assert any("W-1" in r and "Omega" in r for r in cells)
 
 
-def test_competitor_profile_is_analysed_once_and_needs_evidence(tmp_path):
+def test_bidders_are_compared_on_price_only_and_blank_when_unknown(tmp_path):
+    from kaiwos.compete import nha_thau
+
     with Database(":memory:") as db:
-        _tender(db, "P1", "Công ty A", equipment_brand="Hãng X")
+        _tender(db, "P1", "Công ty A", package_price=1000.0, award_price=900.0)
+        _tender(db, "P2", "Công ty A", package_name="Gói của P1", package_price=1000.0, award_price=900.0)   # trùng gói
         _tender(db, "P2", "Công ty B")
-        names = tong_hop.competitors(db)
-        assert sorted(names) == ["Công ty A", "Công ty B"]
-        a, b = names["Công ty A"][0]["id"], names["Công ty B"][0]["id"]
-        reply = {"profiles": [
-            {"competitor": "Công ty A", "strengths": [{"text": "Từng trúng gói AWOS", "basis": [a]},
-                                                      {"text": "Không căn cứ", "basis": []}],
-             "weaknesses": [{"text": "Mượn căn cứ của công ty khác", "basis": [b]}]},
-            {"competitor": "Công ty B", "strengths": [], "weaknesses": []},
-            {"competitor": "Công ty bịa", "strengths": [{"text": "x", "basis": [a]}], "weaknesses": []}]}
-        llm = FakeClient([json.dumps(reply)])
-        assert tong_hop.analyse_competitors(db, llm) == 2
-        assert tong_hop.analyse_competitors(db, FakeClient([])) == 0          # không có gì mới: không tốn token
-        cells = _sheet(tong_hop.competitor_book(tmp_path, db), "Doi_thu")
-        text = " ".join(" ".join(r) for r in cells)
-        assert "Từng trúng gói AWOS" in text and "Không căn cứ" not in text and "Mượn căn cứ" not in text
-        assert "Công ty bịa" not in text and "Chưa rõ" in text
-        _tender(db, "P2", "Công ty B", equipment_brand="Hãng Y")                # tin mới chỉ về B
-        llm = FakeClient([json.dumps({"profiles": []})])
-        assert tong_hop.analyse_competitors(db, llm) == 1
-        assert "Công ty B" in llm.calls[0] and "Công ty A" not in llm.calls[0]
+        a, b = nha_thau.summary(nha_thau.packages(db))
+        assert a["won"] == 1 and round(a["cut"], 3) == 0.1 and a["low"] == 900.0
+        assert b["name"] == "Công ty B" and b["low"] is None and b["cut"] is None                # không có giá: để trống
+        assert [r["name"] for r in nha_thau.packages(db, "P2")] == ["Công ty A", "Công ty B"]     # không trộn dự án
+        cells = _sheet(nha_thau.book(tmp_path, db), "Nha_thau_gia")
+        head = next(r for r in cells if "Nhà thầu" in r)
+        assert not any("mạnh" in c.lower() or "yếu" in c.lower() for c in head)

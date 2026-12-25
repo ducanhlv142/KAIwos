@@ -50,7 +50,7 @@ def equipment_book(out_dir: Path, db: Database, project: str) -> Path:
     models = {(r["vendor"], r["model"], r["version"]) for r in rows if r["vendor"] and r["model"]}
     unclear = []
     for r in rows:
-        what = " ".join(filter(None, (r["vendor"], r["model"], r["version"], r["name"])))
+        what = " ".join(filter(None, (*equipment.shown(r).values(), r["version"], r["name"])))
         gaps = list(r["missing"])
         if r["status"] == "MAU_THUAN":
             gaps.append(f"Các tài liệu nêu khác nhau (ở đây: {r['value']} {r['unit'] or ''}): giá trị nào đúng?")
@@ -66,7 +66,7 @@ def equipment_book(out_dir: Path, db: Database, project: str) -> Path:
         Col("Loại thiết bị", "device_type", width=18), Col("Thông số", "name", width=24), Col("Giá trị", "value", width=20),
         Col("Đơn vị", "unit", width=9), Col("Điều kiện đo", "condition", width=28), Col("Trang", "page", "int", 7),
         Col("Trích nguyên văn", "quote", width=55), Col("Tài liệu", "document", width=34), Col("Nguồn", "link", "link", 50)],
-        [{**r, "status_vi": STATUS_VI[r["status"]], "link": _link(r)} for r in rows], title="Thông số thiết bị")
+        [{**r, **equipment.shown(r), "status_vi": STATUS_VI[r["status"]], "link": _link(r)} for r in rows], title="Thông số thiết bị")
     if unclear:
         todo = f"Xem {len(unclear)} dòng ở sheet Con_chua_ro"
     else:

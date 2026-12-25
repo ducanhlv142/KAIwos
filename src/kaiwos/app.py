@@ -14,6 +14,7 @@ import streamlit as st
 
 from kaiwos.plans import btl_ui
 from kaiwos import flow
+from kaiwos.compete import hang
 from kaiwos.config import ROOT, get_paths, settings
 from kaiwos.kho import ui as kho_ui
 from kaiwos.pricing import fx, records
@@ -169,13 +170,15 @@ with tab_flow:
                 if st.button(f"Chạy {kind}", key=f"flow_{key}", icon=":material/play_arrow:",
                              disabled=key == "b3" and flow_boq is None):
                     run_kind(kind, flow_boq, False)
-                if key == "b2" and st.button("Phân tích đối thủ", key="flow_compete", icon=":material/groups:"):
+                if key == "b2" and st.button("Phân tích cách cạnh tranh với hãng đối thủ", key="flow_compete",
+                                               icon=":material/swords:", disabled=not hang.mine_of(db, project),
+                                               help="Chọn hãng mình chào ở tab Thiết bị & tiêu chuẩn, mục Đối thủ trước."):
                     from kaiwos.compete.cli import analyse
                     from kaiwos.llm import make_client
 
                     llm = make_client(settings())
                     llm.step, llm.project, llm.on_usage = "compete_run", project, db.add_llm_usage
-                    with st.spinner("Đang đọc file đối thủ và phân tích…"):
+                    with st.spinner("Đang phân tích…"):
                         for w in analyse(db, llm, get_paths(), project)[0]:
                             st.warning(w)
                     st.rerun()

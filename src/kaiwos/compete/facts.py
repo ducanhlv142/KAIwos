@@ -1,4 +1,4 @@
-"""Sự kiện về đối thủ: từ gói thầu đã thu thập, từ file người dùng nạp, từ trang công khai."""
+"""Sự kiện về nhà thầu (dùng để so giá): từ gói thầu đã thu thập, từ file người dùng nạp, từ trang công khai."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -21,7 +21,7 @@ Không có thì trả {"facts": []}.
 """.replace("KINDS", str(KINDS))
 
 _SEARCH = """Tìm thông tin CÔNG KHAI về các nhà thầu sau trong lĩnh vực hệ thống quan trắc khí tượng tự động sân bay
-(AWOS) tại Việt Nam: {names}. Cần: gói đã trúng, giá, hãng thiết bị, đối tác liên danh, năng lực.
+(AWOS) tại Việt Nam: {names}. Chỉ cần thông tin về GIÁ: gói đã trúng, giá gói thầu, giá trúng thầu.
 Không đăng nhập, không vượt captcha. Chỉ đưa đường dẫn bạn đã thấy thật, tối đa {limit}. Trả JSON: {"urls": [str]}"""
 
 
@@ -55,7 +55,7 @@ def search(db: Database, llm: LLMClient, project: str, kho_dir: Path, *, names: 
     typed = [n.strip() for n in names or [] if n.strip()]
     names = list(dict.fromkeys(typed + sorted({f["competitor"] for f in all_facts(db, project)})))[:10]
     if not names:
-        raise ValueError("Chưa biết đối thủ nào: gõ tên đối thủ, chạy Agent 1 hoặc nạp file vào input/competitors/")
+        raise ValueError("Chưa biết nhà thầu nào: gõ tên nhà thầu, hoặc chạy Agent 1 để lấy các gói đã trúng")
     prompt = _SEARCH.replace("{names}", "; ".join(names)).replace("{limit}", str(limit))
     return kho_search._collect(db, llm, prompt, kho_dir, lambda h: True, client, delay, limit)
 

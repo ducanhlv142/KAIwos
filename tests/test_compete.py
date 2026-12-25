@@ -5,7 +5,7 @@ import docx
 import openpyxl
 
 import pytest
-from kaiwos.compete import analysis, facts, report
+from kaiwos.compete import analysis, facts, hang, report
 from kaiwos.db import Database
 from kaiwos.llm import FakeClient
 
@@ -49,6 +49,7 @@ def _plan(tactics=(), criteria=()):
 
 def test_tactics_need_real_basis_and_all_groups_are_covered(tmp_path):
     with Database(":memory:") as db:
+        hang.save_mine(db, "P", "Vaisala")
         s = db.add_source(url="https://x.gov.vn/a")
         _tender(db, s)
         ok = {"group": "Giá", "competitor": "Công ty A", "title": "Chào giá sát lịch sử", "basis": ["F1"],
@@ -80,6 +81,7 @@ def test_criteria_that_only_one_vendor_meets_is_flagged_and_excluded(tmp_path):
     with Database(":memory:") as db:
         _kho(db, "Một", "0.2")
         _kho(db, "Hai", "0.4")
+        hang.save_mine(db, "P", "Một")
         analysis.run(db, FakeClient([_plan(criteria=[crit("0.3"), crit("0.5"), crit("0.1"),
                                                      {**crit("0.5"), "standard": "TC bịa"}])]), "P", company="", system="")
         rows = [r for r in analysis.tactics(db, "P") if r["kind"] == "tieu_chi"]

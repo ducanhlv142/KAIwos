@@ -10,7 +10,9 @@ import streamlit as st
 from kaiwos import tong_hop
 from kaiwos.config import ROOT, settings
 from kaiwos.kho import documents as docs
-from kaiwos.kho import equipment, report, standards
+from kaiwos.compete.hang import VERDICT
+from kaiwos.kho import equipment, report, standards, vendors
+from kaiwos.match.compare import RESULT_VI
 from kaiwos.pricing.records import STATUS_VI
 
 
@@ -106,71 +108,207 @@ def _match(db, out: Path, project: str) -> None:
             _download(f)
 
 
-def _compete(db, paths, project: str) -> None:
-    from kaiwos.compete import analysis, facts
-    from kaiwos.compete import report as cr
-    from kaiwos.compete.cli import analyse
+def _llm(db, step: str, project: str | None):
+    from kaiwos.llm import make_client
 
-    st.caption("Không bắt buộc có tài liệu: hệ thống dùng nhà thầu đã trúng các gói cũ. Có thể gõ thêm tên đối thủ "
-               "để tìm thông tin công khai. Tài liệu (nếu có) nạp ở tab Dữ liệu đầu vào, loại “Đối thủ”.")
-    names = st.text_input("Tên đối thủ (cách nhau bằng dấu ;)", key="rival_names")
-    if st.button("Tìm trên mạng rồi phân tích (gọi Claude, tải trang công khai)", icon=":material/travel_explore:"):
-        from kaiwos.compete.cli import search_and_analyse
-        from kaiwos.llm import make_client
+    llm = make_client(settings())
+    llm.step, llm.project, llm.on_usage = step, project, db.add_llm_usage
+    return llm
 
-        llm = make_client(settings())
-        llm.step, llm.project, llm.on_usage = "compete_search", project, db.add_llm_usage
-        try:
-            with st.spinner("Đang tìm và phân tích… mất vài phút"):
-                warnings, _ = search_and_analyse(db, llm, paths, project, names.split(";"))
-            st.success(f"Xong. {llm.usage_summary()}")
-            for x in warnings:
-                st.warning(x)
-        except Exception as e:  # noqa: BLE001 - hiện lỗi (hết hạn đăng nhập, mất mạng) thay vì sập trang
-            st.error(f"{type(e).__name__}: {e}")
-    if st.button("Phân tích đối thủ (gọi Claude)", icon=":material/swords:"):
-        from kaiwos.llm import make_client
 
-        llm = make_client(settings())
-        llm.step, llm.project, llm.on_usage = "compete_run", project, db.add_llm_usage
-        with st.spinner("Đang phân tích…"):
-            warnings, _ = analyse(db, llm, paths, project)
-        st.success(f"Đã phân tích. {llm.usage_summary()}")
-        for x in warnings:
+def _run(db, step: str, project: str, text: str, work) -> None:
+    """Chạy một việc có gọi Claude; lỗi (hết hạn đăng nhập, mất mạng) hiện ra thay vì sập trang."""
+    try:
+        llm = _llm(db, step, project)
+        with st.spinner(text):
+            done, notes = work(llm)
+        st.success(f"{done} {llm.usage_summary()}")
+        for x in notes:
             st.warning(x)
-    rows = analysis.tactics(db, project)
-    all_facts = facts.all_facts(db, project)
-    if all_facts:
-        st.dataframe(pd.DataFrame([{"Mã": f["id"], "Đối thủ": f["competitor"], "Loại": f["kind"], "Sự kiện": f["content"]}
-                                   for f in all_facts]), hide_index=True, alt="Sự kiện về đối thủ")
-    if not rows:
-        st.info("Chưa phân tích đối thủ.", icon=":material/info:")
+    except Exception as e:  # noqa: BLE001
+        st.error(f"{type(e).__name__}: {e}")
+
+
+def _money(v) -> str | None:
+    return f"{v:,.0f}" if v else None
+
+
+def _compete(db, paths, project: str) -> None:
+    from kaiwos.compete import cli, hang
+    from kaiwos.compete import report as cr
+
+    st.caption("Mỗi gói bạn chọn một hãng để chào, các hãng sản xuất còn lại là đối thủ. So bằng số liệu trong datasheet, "
+               "mỗi số có trang nguồn. Nhà thầu chỉ so về giá, xem mục Nhà thầu.")
+    makers, saved = hang.makers(db), hang.mine_of(db, project)
+    kinds = hang.types(db, project)
+    if not kinds:
+        st.info("Kho chưa có cảm biến nào: đọc datasheet ở mục Thiết bị, hoặc đọc BCNCKT ở mục Đối chiếu.", icon=":material/info:")
         return
-    st.dataframe(pd.DataFrame([{"Nhóm": r["grp"], "Nội dung": r["title"], "Dùng được": "Có" if r["usable"] else "Không",
-                                "Cảnh báo / lý do": r["flag"]} for r in rows]),
-                 hide_index=True, alt="Các đòn cạnh tranh")
-    if st.button("Lập file Word và Excel", icon=":material/table_view:"):
-        for f in cr.write_all(paths.project(project) / "B2_chien_luoc", db, project):
-            _download(f)
+    c1, c2, c3 = st.columns(3)
+    makers = list(dict.fromkeys([*([saved] if saved else []), *makers]))
+    mine = vendors.name(c1.selectbox("Hãng mình chào", makers, index=makers.index(saved) if saved else None, key=f"mine_{project}",
+                                     placeholder="Chọn hãng cho gói này", accept_new_options=True,
+                                     help="Chọn riêng cho từng dự án, đổi lúc nào cũng được. Đổi hãng thì bảng so tự đảo theo."))
+    if mine != saved:
+        hang.save_mine(db, project, mine)
+        st.rerun()                                   # tab Luồng làm việc vẽ trước nên phải vẽ lại
+    if not mine:
+        st.info("Chưa chọn hãng mình chào cho gói này. Mục Đối chiếu cho biết thiết bị của từng hãng có đạt yêu cầu dự án không.",
+                icon=":material/info:")
+        return
+    kind = c2.selectbox("Loại thiết bị", kinds, key=f"rival_kind_{project}")
+    suggested = vendors.rivals(mine, kind)
+    options = [v for v in dict.fromkeys([*suggested, *makers]) if vendors.company(v) != vendors.company(mine)]
+    rivals = st.multiselect("Hãng đối thủ", options, default=suggested, key=f"rivals_{project}_{mine}_{kind}",
+                            accept_new_options=True, help="Gõ thêm hãng khác nếu cần.")
+    res = hang.compare_type(db, project, mine, kind, rivals=[vendors.name(v) for v in rivals])
+    if res["models"]:
+        pick = c3.selectbox("Model mình chào", res["models"], index=res["models"].index(res["model"]),
+                            key=f"model_{project}_{mine}_{kind}")
+        if pick != res["model"]:
+            hang.save_model(db, project, mine, kind, pick)
+            st.rerun()
+    else:
+        c3.selectbox("Model mình chào", ["Kho chưa có datasheet"], disabled=True, key=f"model_none_{project}_{mine}_{kind}")
 
+    have = [v for v in res["rivals"] if v not in res["no_data"]]
+    if res["no_data"]:
+        st.caption(f"Chưa có datasheet {kind} của: {', '.join(res['no_data'])}.")
+    unread = len(standards.unread(db, kind))
+    with st.container(horizontal=True, vertical_alignment="bottom"):
+        limit = st.number_input("Số tài liệu tối đa mỗi lần tìm", 1, 20, 6, key="rival_limit", width=220)
+        find = st.button("Tìm datasheet hãng đối thủ", icon=":material/travel_explore:", type="primary",
+                         disabled=not res["no_data"], help="Gọi Claude tìm trên mạng, tải tài liệu công khai rồi đọc vào kho. "
+                         "Hãng đã có datasheet thì không tìm lại.")
+        price = st.button("Tìm giá công khai", icon=":material/payments:", disabled=not have,
+                          help="Gọi Claude. Không thấy giá công khai thì để trống.")
+        limits = st.button(f"Đọc ngưỡng tiêu chuẩn ({unread} điều khoản)", icon=":material/rule:", disabled=not unread,
+                           help="Gọi Claude một lần cho loại thiết bị này, các lần so sau dùng lại.")
+    if find:
+        def work(llm):
+            notes, n = cli.find_datasheets(db, llm, paths, res["no_data"], kind, int(limit))
+            return f"Thêm {n} thông số.", notes
+        _run(db, "rival_datasheets", project, "Đang tìm và đọc datasheet… mỗi tài liệu mất khoảng 1–2 phút", work)
+        res = hang.compare_type(db, project, mine, kind, rivals=res["rivals"])
+    if price:
+        items = [f"{v} {m}" for v in have for m in hang.models(db, v, kind)[:3]]
 
-def _profiles(db, paths) -> None:
-    st.markdown("**Hồ sơ đối thủ (dùng chung mọi dự án)**")
-    ask = st.checkbox("Nhờ Claude phân tích điểm mạnh, yếu (chỉ đối thủ có tin mới mới tốn token)", key="rival_ask")
-    if st.button("Lập Hồ sơ đối thủ", icon=":material/badge:"):
+        def work(llm):
+            notes, n = cli.find_prices(db, llm, paths, project, items, int(limit))
+            return f"Thêm {n} mức giá.", notes
+        _run(db, "rival_prices", project, "Đang tìm giá công khai…", work)
+        res = hang.compare_type(db, project, mine, kind, rivals=res["rivals"])
+    if limits:
+        _run(db, "standard_limits", project, "Đang đọc ngưỡng trong tiêu chuẩn…",
+             lambda llm: (f"Đã đọc {standards.read_limits(db, llm, kind)} điều khoản.", []))
+        res = hang.compare_type(db, project, mine, kind, rivals=res["rivals"])
+    _comparison(res, mine)
+    if st.button("Lập file So_sanh_doi_thu.xlsx", icon=":material/table_view:", help="Đủ mọi loại thiết bị, không gọi Claude."):
         try:
-            if ask:
-                from kaiwos.llm import make_client
+            _download(cr.write_compare(paths.project(project) / "B2_chien_luoc", db, project))
+        except ValueError as e:
+            st.warning(str(e))
+    _tactics(db, paths, project)
 
-                llm = make_client(settings())
-                llm.step, llm.project, llm.on_usage = "compete_profile", None, db.add_llm_usage
-                with st.spinner("Đang phân tích…"):
-                    n = tong_hop.analyse_competitors(db, llm)
-                st.success(f"Đã phân tích {n} đối thủ. {llm.usage_summary()}" if n else
-                           "Không có tin mới: dùng lại kết quả đã lưu, không tốn token.")
-            _download(tong_hop.competitor_book(paths.output / "_kho" / "tong_hop", db))
-        except Exception as e:  # noqa: BLE001 - hết hạn đăng nhập, mất mạng: hiện lỗi thay vì sập trang
-            st.error(f"{type(e).__name__}: {e}")
+
+def _comparison(res: dict, mine: str) -> None:
+    """Bảng so kỹ thuật, điểm hơn, điểm kém, giá."""
+    have = [v for v in res["rivals"] if v not in res["no_data"]]
+    title = f"{mine} {res['model'] or ''}".strip()
+    known = [r for r in res["rows"] if r["mine"]["result"] not in (None, "CHUA_RO") or any(x is not None for x in r["verdicts"].values())]
+    every = st.toggle(f"Hiện cả {len(res['rows']) - len(known)} dòng chưa so được", key="cmp_every",
+                      disabled=len(known) == len(res["rows"])) or not known
+    table = []
+    for r in res["rows"] if every else known:
+        line = {"So theo": r["source"], "Thông số": r["title"], "Cần đạt": r["need"] or None, title: r["mine"]["text"] or None,
+                "Mình đạt?": RESULT_VI.get(r["mine"]["result"])}
+        for v in have:
+            line[v] = " · ".join(x for x in (r["rivals"][v]["model"], r["rivals"][v]["text"]) if x) or None
+            line[f"So với {v}"] = VERDICT[r["verdicts"][v]]
+        line["Lý do"] = next((x for x in r["reasons"].values() if x), None) or r["mine"]["reason"] or None
+        table.append(line)
+    if table:
+        narrow = {c: st.column_config.TextColumn(width="medium") for c in ("Thông số", "Cần đạt", title, *have, "Lý do")}
+        st.dataframe(pd.DataFrame(table), hide_index=True, placeholder="—", key=f"cmp_{res['device_type']}", column_config=narrow,
+                     alt=f"So kỹ thuật {res['device_type']} của {title} với hãng đối thủ")
+    else:
+        st.info("Chưa có số liệu để so loại thiết bị này.", icon=":material/info:")
+    left, right = st.columns(2)
+    with left:
+        st.markdown(f"**Mình hơn ({len(res['strengths'])})**")
+        for x in res["strengths"]:
+            st.markdown(f"- {_plain(x['text'])}")
+            st.caption(_plain(x["basis"]))
+        if not res["strengths"]:
+            st.caption("Chưa có điểm nào đủ bằng chứng." if have else "Cần datasheet hãng đối thủ.")
+    with right:
+        st.markdown(f"**Mình kém, cần xử lý ({len(res['weaknesses'])})**")
+        for x in res["weaknesses"]:
+            st.markdown(f"- {_plain(x['text'])}")
+            st.caption(_plain(f"{x['action']}. Nguồn: {x['basis']}"))
+        if not res["weaknesses"]:
+            st.caption("Chưa thấy từ số liệu đang có.")
+    st.markdown("**Giá thiết bị**")
+    lines = [{"Hãng": v, "Model": p.get("model"), "Hạng mục": p.get("item"), "Giá gốc": p.get("price"), "Người bán": p.get("seller"),
+              "Quy ra VNĐ": _money(p.get("price_vnd")), "Loại giá": p.get("kind"), "Ngày/năm": str(p.get("date") or "") or None,
+              "Nguồn": p.get("source")} for v in [mine, *have] for p in res["prices"][v] or [{}]]
+    st.dataframe(pd.DataFrame(lines), hide_index=True, placeholder="—", key=f"price_{res['device_type']}",
+                 alt="Giá thiết bị của mình và của hãng đối thủ, trống là chưa có giá")
+
+
+def _plain(text: str) -> str:
+    """Chữ từ datasheet không được hiểu thành định dạng (dấu ~, *, $)."""
+    for ch in "\\*_~`$[]":
+        text = text.replace(ch, "\\" + ch)
+    return text
+
+
+def _tactics(db, paths, project: str) -> None:
+    from kaiwos.compete import analysis, cli
+    from kaiwos.compete import report as cr
+
+    with st.expander("Cách cạnh tranh", icon=":material/swords:"):
+        st.caption("Claude đọc kết quả so ở trên (mọi loại thiết bị), giá nhà thầu và yêu cầu dự án để đề xuất cách viết hồ sơ hợp pháp.")
+        if st.button("Phân tích cách cạnh tranh (gọi Claude)", icon=":material/play_arrow:"):
+            _run(db, "compete_run", project, "Đang phân tích…",
+                 lambda llm: ("Đã phân tích.", cli.analyse(db, llm, paths, project)[0]))
+        rows = analysis.tactics(db, project)
+        if not rows:
+            old = analysis.outdated(db, project)
+            st.caption(f"Phân tích đang lưu làm khi chào {old}, không dùng cho hãng đang chọn. Bấm nút trên để phân tích lại."
+                       if old else "Chưa phân tích.")
+            return
+        st.dataframe(pd.DataFrame([{"Nhóm": r["grp"], "Đối thủ": r["competitor"], "Nội dung": r["title"],
+                                    "Dùng được": "Có" if r["usable"] else "Không", "Cảnh báo / lý do": r["flag"]} for r in rows]),
+                     hide_index=True, placeholder="—", alt="Các cách cạnh tranh")
+        if st.button("Lập file Chien_luoc_canh_tranh.docx", icon=":material/description:"):
+            for f in cr.write_all(paths.project(project) / "B2_chien_luoc", db, project):
+                _download(f)
+
+
+def _bidders(db, paths, project: str) -> None:
+    from kaiwos.compete import cli, nha_thau
+
+    st.caption("Nhà thầu chỉ so về giá, lấy từ các gói đã trúng. Thông tin giá ít khi công khai nên ô trống là chưa tìm được.")
+    everyone = st.toggle("Gộp mọi dự án", value=True, key="bidder_all")
+    rows = nha_thau.packages(db, None if everyone else project)
+    if rows:
+        st.dataframe(pd.DataFrame([{"Nhà thầu": r["name"], "Số gói": r["won"], "Giá trúng thấp nhất": _money(r["low"]),
+                                    "Giá trúng cao nhất": _money(r["high"]), "Mức giảm (trung vị)":
+                                    f"{r['cut']:.1%}" if r["cut"] is not None else None, "Gói gần nhất": r["last"] or None}
+                                   for r in nha_thau.summary(rows)]), hide_index=True, placeholder="—", alt="So giá trúng của các nhà thầu")
+        with st.expander(f"Các gói đã trúng ({len(rows)})", icon=":material/receipt_long:"):
+            st.dataframe(pd.DataFrame([{"Nhà thầu": r["name"], "Gói": r["package"], "Giá gói": _money(r["package_price"]),
+                                        "Giá trúng": _money(r["award_price"]), "Ngày": r["date"] or None, "Nguồn": r["source"]}
+                                       for r in rows]), hide_index=True, placeholder="—", alt="Các gói thầu đã trúng và giá")
+    else:
+        st.info("Chưa có gói đã trúng nào: chạy bước B1 ở tab Luồng làm việc.", icon=":material/info:")
+    names = st.text_input("Tìm giá của nhà thầu (cách nhau bằng dấu ;)", key="bidder_names")
+    if st.button("Tìm giá trúng công khai (gọi Claude)", icon=":material/travel_explore:", disabled=not names.strip()):
+        _run(db, "compete_search", project, "Đang tìm… mất vài phút",
+             lambda llm: ("Xong.", cli.search_bidders(db, llm, paths, project, names.split(";"))))
+    if rows and st.button("Lập file Gia_nha_thau.xlsx", icon=":material/table_view:"):
+        _download(nha_thau.book(paths.output / "_kho" / "tong_hop", db))
 
 
 def _plans(db, paths, project: str) -> None:
@@ -229,11 +367,13 @@ def _statement(db, paths, project: str) -> None:
 
 
 def render(db, paths, project: str) -> None:
-    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ"], default="Thiết bị", key="kho_kind")
+    kind = st.segmented_control("Kho", ["Thiết bị", "Tiêu chuẩn", "Đối chiếu", "Đối thủ", "Nhà thầu"], default="Thiết bị", key="kho_kind")
     out = paths.project(project) / "B1_du_lieu"
     if kind == "Đối thủ":
         _compete(db, paths, project)
-        _profiles(db, paths)
+        return
+    if kind == "Nhà thầu":
+        _bidders(db, paths, project)
         return
     if kind == "Đối chiếu":
         _match(db, out, project)
@@ -264,9 +404,12 @@ def render(db, paths, project: str) -> None:
     rows = equipment.find(db, c1.text_input("Hãng", key="eq_vendor") or None,
                           c2.text_input("Model", key="eq_model") or None,
                           c3.text_input("Thông số", key="eq_name", placeholder="accuracy") or None)
+    if any(r["vendor_by_doc"] for r in rows):
+        st.caption("“Theo tài liệu”: dòng đó trong file không ghi hãng, hệ thống lấy hãng của cả tài liệu; chỉ để tham khảo.")
     if rows:
-        st.dataframe(pd.DataFrame([{"#": r["id"], "Trạng thái": STATUS_VI[r["status"]], "Hãng": r["vendor"],
-                                    "Model": r["model"], "Phiên bản": r["version"], "Thông số": r["name"],
+        st.dataframe(pd.DataFrame([{"#": r["id"], "Trạng thái": STATUS_VI[r["status"]], "Hãng": equipment.shown(r)["vendor"],
+                                    "Model": equipment.shown(r)["model"],
+                                    "Part number": r["part_number"], "Phiên bản": r["version"], "Thông số": r["name"],
                                     "Giá trị": r["value"], "Đơn vị": r["unit"], "Điều kiện đo": r["condition"],
                                     "Trang": r["page"]} for r in rows]),
                      hide_index=True, placeholder="—", alt="Thông số thiết bị tìm được")
