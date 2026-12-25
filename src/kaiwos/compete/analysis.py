@@ -42,7 +42,8 @@ def _context(db: Database, project: str, company: str) -> tuple[str, dict[str, s
         warnings.append("Chưa có datasheet của hãng đối thủ nào: chưa so được kỹ thuật (tab Thiết bị & tiêu chuẩn, mục "
                         "Đối thủ, nút Tìm datasheet hãng đối thủ).")
     _, _, rows = match_report.matrix(db, project)
-    known = [r for r in rows if r["result"] != "CHUA_RO"]
+    said = {(r["code"], r["model"], r["result"]) for r in rows}      # biến thể cùng kết luận với model gốc: bỏ, đỡ tốn token
+    known = [r for r in rows if r["result"] != "CHUA_RO" and (r["code"], r["base"], r["result"]) not in said]
     for r in known[:MAX_MATRIX_LINES]:
         n += 1
         why = f"; lý do: {r['reason'][:200]}" if r.get("reason") and r["result"] != "DAT" else ""

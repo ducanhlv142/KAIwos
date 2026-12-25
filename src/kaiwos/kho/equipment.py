@@ -156,6 +156,29 @@ def per_model(rows: list[dict]) -> list[dict]:
     return out
 
 
+def _same_figure(a: dict, b: dict) -> bool:
+    """Hai dòng cùng nói về một thông số (dòng không ghi đại lượng thì xét theo loại đơn vị)."""
+    if a["name"] != b["name"]:
+        return False
+    qa, qb = compare.quantity(a["condition"])[0], compare.quantity(b["condition"])[0]
+    return qa == qb or (not (qa and qb) and compare.read(a, a["name"])["dim"] == compare.read(b, b["name"])["dim"])
+
+
+def by_version(rows: list[dict]) -> dict[tuple[str, str, str, str], list[dict]]:
+    """{(loại thiết bị, hãng, model, phiên bản): thông số}, nhận dòng đã qua per_model.
+
+    Phiên bản ("Option 1", "có bộ sưởi") mang theo số của model gốc ở thông số nó không có số riêng, đánh dấu
+    from_base. Chỉ tính là model gốc khi trùng đúng tên model; tên gần giống (2040 và 2040C) là hai model khác nhau."""
+    out: dict[tuple, list[dict]] = {}
+    for r in rows:
+        if r["vendor"] and r["model"]:
+            out.setdefault((r["device_type"], r["vendor"], r["model"], r["version"] or ""), []).append(r)
+    for key, own in out.items():
+        base = out.get((*key[:3], ""), []) if key[3] else []
+        out[key] = own + [{**b, "from_base": True} for b in base if not any(_same_figure(b, o) for o in own)]
+    return out
+
+
 def find(db: Database, vendor: str | None = None, model: str | None = None, name: str | None = None,
          device_type: str | None = None) -> list[dict]:
     """Tra theo hãng, model, tên thông số, loại thiết bị (không phân biệt hoa thường, khớp một phần)."""

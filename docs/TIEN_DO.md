@@ -140,3 +140,12 @@ Chưa làm: nạp datasheet và đọc yêu cầu vẫn chỉ có ở dòng lệ
 - Phương án hồ sơ chỉ lấy thiết bị của hãng đã chọn; loại chưa có datasheet của hãng đó thì lấy hãng khác kèm cảnh báo.
 - Đã chạy thật trên bản sao dữ liệu: Vaisala WMT700 (95 thông số, 42.000 token), 1 giá niêm yết, 18 điều khoản tiêu chuẩn, 1 lần phân tích; thử cả hai chiều AWI và Vaisala.
 - Còn lại: đọc nốt 21 tài liệu thiết bị; tìm datasheet các hãng và loại cảm biến khác; xác nhận hiệu lực tiêu chuẩn.
+
+## Biến thể của model không đạt (25/12/2026, đã merge vào main)
+
+Lỗi: phương án chọn "2040 Option 1" trong khi model gốc 2040 không đạt dải đo gió, vì biến thể bị xét như một máy không có số liệu.
+
+- `equipment.by_version`: biến thể mang theo số của model gốc ở thông số nó không có số riêng; ma trận, phương án và Tuyên bố đáp ứng dùng chung.
+- Số mượn của model gốc: không đạt thì biến thể không đạt; đạt thì chỉ "Có điều kiện", cần hãng xác nhận. Tên gần giống (2040 và 2040C) vẫn là hai model khác nhau.
+- Các máy cùng số yêu cầu chưa rõ: chọn máy có nhiều thông số đã ghi đạt hơn, trước đây theo thứ tự chữ cái.
+- Chạy lại trên bản sao dữ liệu AWOS-04: 9 phương án đều chuyển sang 2041C, không còn phương án nào chọn máy không đạt.

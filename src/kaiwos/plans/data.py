@@ -133,17 +133,15 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
             return sorted(known)[len(known) // 2], None, "giá tham khảo thị trường"
         return None, None, ""
 
-    models: dict[tuple, list] = {}
-    for p in equipment.per_model(equipment.find(db)):
-        if p["vendor"] and p["model"] and p["device_type"] in EQUIPMENT:
-            models.setdefault((p["device_type"], p["vendor"], p["model"], p["version"] or ""), []).append(p)
+    models = {k: v for k, v in equipment.by_version(equipment.per_model(equipment.find(db))).items() if k[0] in EQUIPMENT}
     candidates: dict[str, list] = {}
     checked: dict[tuple, dict] = {}
     for (dtype, vendor, model, version), params in models.items():
-        results, evidence, exceed = {}, [], 0
+        results, evidence, exceed, met = {}, [], 0, 0
         for r in by_type.get(dtype, []):
             parts = [compare.check(c, params, r["item"] or "") for c in r["conditions"]]
             res = compare.combine(r["logic"], parts)
+            met += sum(x["result"] in ("DAT", "CO_DIEU_KIEN") and any(p["page"] for p in x["params"]) for x in parts)
             if res in ("DAT", "CO_DIEU_KIEN") and any(p["page"] for x in parts for p in x["params"]):
                 evidence.append(r["code"])
                 exceed += _exceeds(r, params)
@@ -157,7 +155,7 @@ def snapshot(db: Database, project: str, boq_path: Path, cost_path: Path, cfg: d
         candidates.setdefault(dtype, []).append(
             {"id": cid, "vendor": vendor, "model": model, "fail": got.count("KHONG_DAT"),
              "unclear": got.count("CHUA_RO") if got else 0, "passed": len(got) - got.count("KHONG_DAT") - got.count("CHUA_RO"),
-             "evidence": evidence, "exceed": exceed, "beats": 0, "price": price, "cost": cost, "price_src": src,
+             "evidence": evidence, "exceed": exceed, "met": met, "beats": 0, "price": price, "cost": cost, "price_src": src,
              "unclear_reqs": [c for c, x in results.items() if x == "CHUA_RO"]})
         if company:
             apply_vtd(company, candidates[dtype][-1], vendor, model)
